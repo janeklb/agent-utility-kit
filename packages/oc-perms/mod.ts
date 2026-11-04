@@ -65,7 +65,7 @@ export function parseArgs(args: string[]) {
   return { ...options, effect: patterns[0], resource: patterns[1] };
 }
 
-export async function prepareCandidate(
+async function prepareCandidate(
   path: string,
   effect: string,
   resource: string,
@@ -100,10 +100,9 @@ export async function prepareCandidate(
 
 type Prepared = Awaited<ReturnType<typeof prepareCandidate>>;
 type Changed = Extract<Prepared, { candidate: string }>;
+type Preview = Readonly<Pick<Changed, "path" | "candidate">>;
 
-export async function applyCandidate(prepared: Prepared) {
-  if (!prepared.changed) return;
-  if (!("candidate" in prepared)) throw new Error("Missing staged candidate.");
+async function applyCandidate(prepared: Changed) {
   const checkOriginal = async () => {
     const now = await lstat(prepared.path);
     if (
@@ -132,7 +131,7 @@ export async function applyCandidate(prepared: Prepared) {
   return backup;
 }
 
-function showDiff(prepared: Changed) {
+function showDiff(prepared: Preview) {
   const diff = new Deno.Command("/usr/bin/diff", {
     args: [
       "-u",
@@ -159,7 +158,7 @@ function showDiff(prepared: Changed) {
 
 export async function main(
   args: string[],
-  preview: (prepared: Changed) => unknown = showDiff,
+  preview: (files: Preview) => unknown = showDiff,
 ) {
   const options = parseArgs(args);
   if (options.help) {
@@ -190,7 +189,7 @@ export async function main(
       );
       console.error(prepared.warnings.join("\n"));
     }
-    await preview(prepared);
+    await preview({ path: prepared.path, candidate: prepared.candidate });
     if (options.dryRun) {
       console.log("Dry run; no changes made.");
       return;

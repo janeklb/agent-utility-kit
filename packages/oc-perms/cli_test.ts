@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "jsonc-parser";
@@ -47,6 +47,7 @@ Deno.test("launcher works outside workspace: help, default config, diff, dry-run
     assert.match(text(invalid.stderr), /Effect must be/);
     for (const answer of ["n", "y"]) {
       await writeFile(config, original);
+      const beforeConfirmation = (await readdir(directory)).sort();
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10_000);
       try {
@@ -88,9 +89,14 @@ Deno.test("launcher works outside workspace: help, default config, diff, dry-run
         const status = await child.status;
         assert.equal(status.code, 0, output + await stderr);
         assert(answered, output);
+        const afterConfirmation = (await readdir(directory)).sort();
+        assert(
+          !afterConfirmation.some((name) => name.startsWith(".oc-perms-")),
+        );
         if (answer === "n") {
           assert.match(output, /Cancelled/);
           assert.equal(await readFile(config, "utf8"), original);
+          assert.deepEqual(afterConfirmation, beforeConfirmation);
         } else {
           assert.match(output, /Updated/);
           assert.equal(

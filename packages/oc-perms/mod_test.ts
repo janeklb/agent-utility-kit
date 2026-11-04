@@ -1,15 +1,8 @@
 import { strict as assert } from "node:assert";
-import {
-  chmod,
-  lstat,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, lstat, readdir, readFile, writeFile } from "node:fs/promises";
 import { parse } from "jsonc-parser";
 import { addPermission } from "./edit.ts";
-import { applyCandidate, main, parseArgs, prepareCandidate } from "./mod.ts";
+import { main, parseArgs } from "./mod.ts";
 
 const pattern = "gh run view *";
 const original = '{\n  "permissions": [], // keep\n}\n';
@@ -59,59 +52,86 @@ Deno.test("reject invalid effects in arguments", () => {
   assert.throws(() => parseArgs([pattern]), /Pass an effect/);
 });
 
-Deno.test("candidate staging, verified backup, atomic apply, mode preservation", () =>
-  withConfig(async (config) => {
+Deno.test("CLI owns candidate staging, verified backup, apply and cleanup", () =>
+  withConfig(async (config, scratch) => {
     await chmod(config, 0o640);
-    const prepared = await prepareCandidate(config, "allow", pattern);
-    assert("directory" in prepared);
-    assert.equal(await readFile(config, "utf8"), original);
-    const backup = await applyCandidate(prepared);
-    assert.equal(await readFile(backup!, "utf8"), original);
-    assert.equal((await lstat(backup!)).mode & 0o777, 0o600);
+    const before = await readdir(scratch);
+    const expected = addPermission(original, "allow", pattern).text;
+    let previews = 0;
+    await main(
+      ["--config", config, "--yes", "allow", pattern],
+      async (files) => {
+        assert.deepEqual(Object.keys(files).sort(), ["candidate", "path"]);
+        assert.equal(files.path, config);
+        assert.equal(await readFile(config, "utf8"), original);
+        assert.equal(await readFile(files.candidate, "utf8"), expected);
+        assert.equal((await lstat(files.candidate)).mode & 0o777, 0o600);
+        previews++;
+      },
+    );
+    assert.equal(previews, 1);
+    const added = (await readdir(scratch)).filter((name) =>
+      !before.includes(name)
+    );
+    assert.equal(added.length, 1);
+    assert.match(added[0], /\.backup-/);
+    const backup = `${scratch}/${added[0]}`;
+    assert.equal(await readFile(backup, "utf8"), original);
+    assert.equal((await lstat(backup)).mode & 0o777, 0o600);
     assert.equal((await lstat(config)).mode & 0o777, 0o640);
-    assert.equal(await readFile(config, "utf8"), prepared.text);
-    await rm(prepared.directory, { recursive: true });
+    assert.equal(await readFile(config, "utf8"), expected);
   }));
 
 Deno.test("duplicates create no candidate or backup", () =>
   withConfig(async (config, scratch) => {
     await writeFile(config, addPermission(original, "allow", pattern).text);
     const before = await readdir(scratch);
-    const duplicate = await prepareCandidate(config, "allow", pattern);
-    assert.equal(duplicate.changed, false);
-    assert(!("directory" in duplicate));
+    await main(["--config", config, "--yes", "allow", pattern], () => {
+      throw new Error("Unexpected preview");
+    });
     assert.deepEqual(await readdir(scratch), before);
   }));
 
-Deno.test("refuses changed source", () =>
-  withConfig(async (config) => {
-    const stale = await prepareCandidate(config, "allow", pattern);
-    assert("directory" in stale);
-    await writeFile(config, original + "// concurrent change\n");
-    await assert.rejects(() => applyCandidate(stale), /Config changed/);
+Deno.test("refuses changed source and cleans candidate", () =>
+  withConfig(async (config, scratch) => {
+    const before = await readdir(scratch);
+    await assert.rejects(
+      () =>
+        main(["--config", config, "--yes", "allow", pattern], async () => {
+          await writeFile(config, original + "// concurrent change\n");
+        }),
+      /Config changed/,
+    );
     assert.equal(
       await readFile(config, "utf8"),
       original + "// concurrent change\n",
     );
-    await rm(stale.directory, { recursive: true });
+    assert.deepEqual(await readdir(scratch), before);
   }));
 
-Deno.test("refuses changed candidate", () =>
-  withConfig(async (config) => {
-    const tampered = await prepareCandidate(config, "allow", pattern);
-    assert("candidate" in tampered);
-    await writeFile(tampered.candidate, "{}");
-    await assert.rejects(() => applyCandidate(tampered), /Candidate changed/);
+Deno.test("refuses changed candidate and cleans it", () =>
+  withConfig(async (config, scratch) => {
+    const before = await readdir(scratch);
+    await assert.rejects(
+      () =>
+        main(["--config", config, "--yes", "allow", pattern], async (files) => {
+          await writeFile(files.candidate, "{}");
+        }),
+      /Candidate changed/,
+    );
     assert.equal(await readFile(config, "utf8"), original);
-    await rm(tampered.directory, { recursive: true });
+    assert.deepEqual(await readdir(scratch), before);
   }));
 
 Deno.test("CLI dry-run, apply, duplicate, candidate cleanup", () =>
   withConfig(async (config, scratch) => {
     let previews = 0;
-    const preview = async (p: { candidate: string; text: string }) => {
+    const preview = async (p: { readonly candidate: string }) => {
       assert.equal(await readFile(config, "utf8"), original);
-      assert.equal(await readFile(p.candidate, "utf8"), p.text);
+      assert.equal(
+        await readFile(p.candidate, "utf8"),
+        addPermission(original, "allow", pattern).text,
+      );
       previews++;
     };
     const beforeDryRun = (await readdir(scratch)).sort();
@@ -137,9 +157,12 @@ Deno.test("CLI dry-run, apply, duplicate, candidate cleanup", () =>
 for (const effect of ["ask", "allow", "deny"]) {
   Deno.test(`CLI ${effect} effect and duplicate handling`, () =>
     withConfig(async (config, scratch) => {
-      const preview = async (p: { candidate: string; text: string }) => {
+      const preview = async (p: { readonly candidate: string }) => {
         assert.equal(await readFile(config, "utf8"), original);
-        assert.equal(await readFile(p.candidate, "utf8"), p.text);
+        assert.equal(
+          await readFile(p.candidate, "utf8"),
+          addPermission(original, effect, pattern).text,
+        );
       };
       await main([effect, pattern, "--config", config, "--yes"], preview);
       assert.deepEqual(parse(await readFile(config, "utf8")).permissions, [{
