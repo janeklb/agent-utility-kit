@@ -1,0 +1,8 @@
+{
+  "name": "@ai-toolkit/oc-perms",
+  "exports": "./mod.ts",
+  "publish": false,
+  "imports": {
+    "jsonc-parser": "npm:jsonc-parser@3.3.1"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "workspace": ["packages/*"],
+  "tasks": {
+    "test": "deno test --allow-read --allow-write --allow-run=/bin/sh",
+    "check": "deno check packages/*/*.ts",
+    "lint": "deno lint",
+    "fmt": "deno fmt"
+  }
+}
