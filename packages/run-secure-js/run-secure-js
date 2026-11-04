@@ -1,0 +1,82 @@
+#!/bin/bash -p
+set -euo pipefail
+
+# This is a local macOS runner. Do not let project PATH, HOME, TMPDIR, or
+# Deno startup variables change its executable or permission policy.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export LC_ALL=C
+unset CDPATH
+
+if (( $# != 0 )); then
+  printf 'Usage: %s < script.ts\n' "$0" >&2
+  exit 64
+fi
+
+fail() {
+  printf 'run-secure-js: %s\n' "$*" >&2
+  exit 77
+}
+
+cwd="$(pwd -P)"
+home_directory="$(/bin/realpath /Users/janek)"
+# Reject home and its ancestors even if an allowed root is reconfigured later.
+if [[ "$cwd" = / || "$cwd" = "$home_directory" || "$home_directory" = "$cwd/"* ]]; then
+  fail "Refusing home directory or ancestor: $cwd"
+fi
+case "$cwd" in
+  "$home_directory/"*) ;;
+  *)
+    git_directory="$(/bin/realpath /Volumes/cs/git)"
+    case "$cwd" in
+      "$git_directory"|"$git_directory/"*) ;;
+      *) fail "Working directory is outside allowed locations: $cwd" ;;
+    esac
+    ;;
+esac
+cd -- "$cwd"
+
+# Pin the reviewed runtime: neither PATH nor project mise configuration selects it.
+deno_binary="$home_directory/.local/share/mise/installs/deno/2.9.5/bin/deno"
+[[ -x "$deno_binary" ]] || fail "Reviewed Deno binary is missing: $deno_binary"
+
+# Ignore caller TMPDIR. Each run gets a private directory, including Deno's
+# runtime-managed cache, and retains it even when the script fails.
+umask 077
+temporary_root="$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)"
+temporary_root="$(/bin/realpath "$temporary_root")"
+scratch_parent="$temporary_root/opencode"
+if [[ "$cwd" = *,* || "$scratch_parent" = *,* ]]; then
+  fail "Comma in working or scratch path (cwd: $cwd; scratch parent: $scratch_parent). Exiting as a deliberately lazy short-circuit to simplify the code instead of escaping Deno permission lists."
+fi
+[[ ! -L "$scratch_parent" ]] || fail "Scratch parent must not be a symlink: $scratch_parent"
+/bin/mkdir -p "$scratch_parent"
+scratch_directory="$(/usr/bin/mktemp -d "$scratch_parent/run-secure-js.XXXXXXXX")"
+
+printf 'Read-only working directory: %s\n' "$cwd" >&2
+printf 'Scratch directory (retained; Deno.args[0]): %s\n' "$scratch_directory" >&2
+
+exec /usr/bin/env -i \
+  HOME="$scratch_directory" \
+  TMPDIR="$scratch_directory" \
+  DENO_DIR="$scratch_directory/.deno" \
+  DENO_NO_UPDATE_CHECK=1 \
+  NO_COLOR=1 \
+  PATH=/usr/bin:/bin \
+  "$deno_binary" run \
+  --ext=ts \
+  --no-config \
+  --no-lock \
+  --no-code-cache \
+  --no-remote \
+  --no-npm \
+  --node-modules-dir=none \
+  --no-prompt \
+  --allow-read="$cwd,$scratch_directory" \
+  --allow-write="$scratch_directory" \
+  --deny-import \
+  --deny-net \
+  --deny-env \
+  --deny-sys \
+  --deny-run \
+  --deny-ffi \
+  - "$scratch_directory"
