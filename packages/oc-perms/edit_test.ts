@@ -89,7 +89,7 @@ Deno.test("reject invalid effects in editor", () => {
 });
 Deno.test("different effects for the same pattern append rather than count as duplicates", () => {
   let source = '{"permissions":[]}';
-  for (const effect of ["allow", "ask", "deny"]) {
+  for (const effect of ["allow", "ask", "deny", "allow", "ask", "deny"]) {
     const edit = addPermission(source, effect, pattern);
     assert.equal(edit.changed, true);
     assert.equal(parse(edit.text).permissions.at(-1).effect, effect);
@@ -97,8 +97,29 @@ Deno.test("different effects for the same pattern append rather than count as du
   }
   assert.deepEqual(
     parse(source).permissions.map((rule: { effect: string }) => rule.effect),
-    ["allow", "ask", "deny"],
+    ["allow", "ask", "deny", "allow", "ask", "deny"],
   );
+});
+Deno.test("earlier identical rules do not suppress appending after wildcard rules", () => {
+  for (const action of ["shell", "*"]) {
+    const rule = { action: "shell", resource: pattern, effect: "deny" };
+    const later = { action, resource: "*", effect: "allow" };
+    const source = JSON.stringify({ permissions: [rule, later] });
+    const result = addPermission(source, "deny", pattern);
+    assert.equal(result.changed, true);
+    assert.deepEqual(parse(result.text).permissions, [rule, later, rule]);
+    const repeated = addPermission(result.text, "deny", pattern);
+    assert.equal(repeated.changed, false);
+    assert.equal(repeated.text, result.text);
+  }
+});
+Deno.test("only a final identical rule is skipped, without resolving later patterns", () => {
+  const rule = { action: "shell", resource: pattern, effect: "allow" };
+  const later = { action: "read", resource: "*", effect: "deny" };
+  const source = JSON.stringify({ permissions: [rule, later] });
+  const result = addPermission(source, "allow", pattern);
+  assert.equal(result.changed, true);
+  assert.deepEqual(parse(result.text).permissions, [rule, later, rule]);
 });
 Deno.test("warnings include earlier allow rules when adding ask or deny", () => {
   const source =

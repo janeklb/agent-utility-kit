@@ -18,8 +18,9 @@ is `$XDG_CONFIG_HOME/opencode/opencode.jsonc`, falling back to
 `~/.config/opencode/opencode.jsonc`.
 
 The helper requires an existing top-level `permissions` array. Existing comments
-and formatting are preserved. Identical rules are skipped. Later matching rules
-can override earlier ones; warnings conservatively list earlier shell-compatible
+and formatting are preserved. An identical rule is skipped only when it is
+already last; otherwise the new rule is appended so it takes precedence over
+earlier matching rules. Warnings conservatively list earlier shell-compatible
 rules with different effects, not proven overlaps. Project/agent rules and
 policies may still block commands.
 

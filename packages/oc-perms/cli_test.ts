@@ -102,6 +102,23 @@ Deno.test("launcher works outside workspace: help, default config, diff, dry-run
         clearTimeout(timeout);
       }
     }
+    await writeFile(config, original);
+    for (const effect of ["deny", "allow", "deny"]) {
+      const result = await run("--yes", effect, pattern);
+      assert.equal(result.code, 0, text(result.stderr));
+      assert.match(text(result.stdout), /Updated/);
+    }
+    const restored = await readFile(config, "utf8");
+    assert.deepEqual(
+      parse(restored).permissions.map(
+        (rule: { effect: string }) => rule.effect,
+      ),
+      ["deny", "allow", "deny"],
+    );
+    const repeated = await run("--yes", "deny", pattern);
+    assert.equal(repeated.code, 0, text(repeated.stderr));
+    assert.match(text(repeated.stdout), /no changes made/);
+    assert.equal(await readFile(config, "utf8"), restored);
   } finally {
     await Deno.remove(scratch, { recursive: true });
   }

@@ -179,7 +179,7 @@ export async function main(
   );
   if (!("candidate" in prepared)) {
     console.log(
-      `Identical ${options.effect} rule already exists; no changes made. Later rules may still override it.`,
+      `Final rule is already identical (${options.effect}); no changes made.`,
     );
     return;
   }

@@ -73,10 +73,11 @@ export function addPermission(
   }
   const { array, rules } = document(source);
   const rule = { action: "shell", resource, effect };
+  // Only a final identical rule is safe to skip without resolving later wildcards.
+  const finalRule = rules.at(-1);
   if (
-    rules.some((r) =>
-      r.action === rule.action && r.resource === resource && r.effect === effect
-    )
+    finalRule?.action === rule.action && finalRule.resource === resource &&
+    finalRule.effect === effect
   ) {
     return { text: source, changed: false, warnings: [] };
   }
