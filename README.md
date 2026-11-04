@@ -1,15 +1,19 @@
 # ai-toolkit
 
-Local AI-agent utilities. Requires macOS and Deno 2.9+ on `PATH`.
+Local AI-agent utilities. Requires macOS and Deno on `PATH`.
 
 ## Development
 
+Use [mise](https://mise.jdx.dev/) to install the runtime selected in
+[`mise.toml`](mise.toml):
+
 ```sh
-deno install
-deno task test
-deno task check
-deno task lint
-deno task fmt
+mise install
+mise exec -- deno install
+mise exec -- deno task test
+mise exec -- deno task check
+mise exec -- deno task lint
+mise exec -- deno task fmt
 ```
 
 Tests only edit disposable configs, not the live OpenCode configuration.
