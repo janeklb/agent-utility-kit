@@ -79,4 +79,5 @@ installations.
 - [oc-perms](packages/oc-perms/README.md): formatting-preserving OpenCode
   permission editor.
 - [run-secure-js](packages/run-secure-js/README.md): restricted JavaScript and
-  TypeScript runner with retained scratch outputs.
+  TypeScript runner with retained, session-shared scratch in OpenCode and
+  per-invocation scratch for standalone use.

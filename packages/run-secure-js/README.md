@@ -15,6 +15,50 @@ to stderr. `Deno.args[0]` is the scratch directory; outputs go there, not in the
 working directory. Scratch files are retained even when a script fails; remove
 them manually when no longer needed.
 
+## OpenCode session scratch
+
+Invocations in the same OpenCode session share one read/write scratch directory,
+including across working-directory changes and concurrent calls. Each invocation
+receives that same absolute path as `Deno.args[0]`. Different sessions get
+different directories and cannot directly read or write each other's scratch
+through the runner. Working-directory access remains read-only.
+
+OpenCode supplies `OPENCODE_SESSION_ID` to its shell tool from the actual tool
+execution context. This was verified in OpenCode **2.2.0**: its shell executor
+sets `invocation.env.OPENCODE_SESSION_ID = context.sessionID`, and its upstream
+test verifies that a stale inherited value is overwritten. No plugin,
+model-chosen argument, cwd lookup, or process-ID inference is needed. Invoke the
+runner directly from OpenCode's shell tool, preserving that environment
+variable.
+
+Scratch lives under the macOS user temporary directory in
+`opencode/run-secure-js.session.<session-id>`. Session directories must be
+user-owned, mode `0700`, and not symlinks. Identity values must start with
+`ses_` followed by 1–128 ASCII letters, digits, underscores, or hyphens;
+malformed or empty values are rejected. Without `OPENCODE_SESSION_ID`,
+standalone invocations retain separate, randomly named scratch directories as
+before.
+
+For example, run these in **separate shell tool calls in the same session**:
+
+```sh
+run-secure-js <<'TS'
+await Deno.writeTextFile(`${Deno.args[0]}/sources.json`, JSON.stringify(["README.md"]));
+TS
+```
+
+```sh
+run-secure-js <<'TS'
+console.log(JSON.parse(await Deno.readTextFile(`${Deno.args[0]}/sources.json`)));
+TS
+```
+
+Scratch survives script errors and session completion, until manually removed or
+cleaned by the operating system. Concurrent scripts share files; use distinct
+filenames or coordinate writes. Session identity is trusted caller metadata, not
+authentication against other shell commands or programs running as your user.
+The script's environment remains cleared and environment access remains denied.
+
 ## Safety and local setup
 
 The installed launcher binds to the Deno executable selected by
@@ -53,7 +97,7 @@ This relies on the reviewed Deno runtime's permission enforcement, not OS-level
 isolation.
 
 **Readable symlinks can expose external files.** The reviewed runtime permits
-reading a symlink inside the working directory even when its target is outside
+reading a symlink inside a readable directory even when its target is outside
 the allowed paths. Review symlinks before granting access to a directory; the
 runner is not a filesystem sandbox.
 

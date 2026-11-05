@@ -33,8 +33,8 @@ done
 [[ "$allowed" = true ]] || fail "Working directory is outside allowed locations: $cwd"
 cd -- "$cwd"
 
-# Ignore caller TMPDIR. Each run gets a private directory, including Deno's
-# runtime-managed cache, and retains it even when the script fails.
+# Ignore caller TMPDIR. OpenCode supplies the session ID per shell invocation;
+# never infer it from cwd or PID. Keep scratch (and Deno's cache) after failure.
 umask 077
 temporary_root="$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)"
 temporary_root="$(/bin/realpath "$temporary_root")"
@@ -44,7 +44,17 @@ if [[ "$cwd" = *,* || "$scratch_parent" = *,* ]]; then
 fi
 [[ ! -L "$scratch_parent" ]] || fail "Scratch parent must not be a symlink: $scratch_parent"
 /bin/mkdir -p "$scratch_parent"
-scratch_directory="$(/usr/bin/mktemp -d "$scratch_parent/run-secure-js.XXXXXXXX")"
+if [[ "${OPENCODE_SESSION_ID+x}" = x ]]; then
+  [[ "$OPENCODE_SESSION_ID" =~ ^ses_[A-Za-z0-9_-]{1,128}$ ]] || fail "Invalid OPENCODE_SESSION_ID"
+  scratch_directory="$scratch_parent/run-secure-js.session.$OPENCODE_SESSION_ID"
+  [[ ! -L "$scratch_directory" ]] || fail "Session scratch must be a private owned directory: $scratch_directory"
+  /bin/mkdir -p "$scratch_directory"
+  [[ -d "$scratch_directory" && ! -L "$scratch_directory" && -O "$scratch_directory" &&
+    "$(/usr/bin/stat -f '%Lp' "$scratch_directory")" = 700 ]] || fail "Session scratch must be a private owned directory: $scratch_directory"
+else
+  # Standalone callers without an OpenCode identity retain per-invocation scratch.
+  scratch_directory="$(/usr/bin/mktemp -d "$scratch_parent/run-secure-js.XXXXXXXX")"
+fi
 
 printf 'Read-only working directory: %s\n' "$cwd" >&2
 printf 'Scratch directory (retained; Deno.args[0]): %s\n' "$scratch_directory" >&2

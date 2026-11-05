@@ -20,7 +20,12 @@ Deno.test("installed run-secure-js", async (t) => {
         working: string,
         run: (
           source: string,
-          options?: { args?: string[]; cwd?: string; executable?: string },
+          options?: {
+            args?: string[];
+            cwd?: string;
+            executable?: string;
+            sessionID?: string;
+          },
         ) => Promise<
           { code: number; stdout: string; stderr: string; scratch?: string }
         >,
@@ -30,7 +35,7 @@ Deno.test("installed run-secure-js", async (t) => {
         dir: root,
         prefix: ".run-secure-js-test-",
       });
-      const scratches: string[] = [];
+      const scratches = new Set<string>();
       try {
         const startup = join(working, "startup.sh");
         await Deno.writeTextFile(startup, "exit 99\n");
@@ -54,6 +59,9 @@ Deno.test("installed run-secure-js", async (t) => {
               BASH_ENV: startup,
               ENV: startup,
               CDPATH: "/nonexistent",
+              ...(options.sessionID === undefined
+                ? {}
+                : { OPENCODE_SESSION_ID: options.sessionID }),
             },
             stdin: "piped",
             stdout: "piped",
@@ -73,7 +81,7 @@ Deno.test("installed run-secure-js", async (t) => {
           const scratch = stderr.match(
             /^Scratch directory \(retained; Deno.args\[0\]\): (.+)$/m,
           )?.[1];
-          if (scratch) scratches.push(scratch);
+          if (scratch) scratches.add(scratch);
           return { code: result.code, stdout, stderr, scratch };
         });
       } finally {
@@ -85,6 +93,166 @@ Deno.test("installed run-secure-js", async (t) => {
         await Deno.remove(working, { recursive: true });
       }
     }
+
+    const sessionID = () => `ses_a${crypto.randomUUID().replaceAll("-", "")}`;
+
+    await t.step(
+      "OpenCode session reuses retained files across invocations and working directories",
+      () =>
+        withRunner(async (working, run) => {
+          const id = sessionID();
+          const first = await run(
+            'await Deno.writeTextFile(Deno.args[0] + "/sources.json", "shared");',
+            { sessionID: id },
+          );
+          assertEquals(first.code, 0, first.stderr);
+          const other = join(working, "other");
+          await Deno.mkdir(other);
+          for (const cwd of [working, other]) {
+            const next = await run(
+              'console.log(Deno.args[0]); console.log(await Deno.readTextFile(Deno.args[0] + "/sources.json"));',
+              { sessionID: id, cwd },
+            );
+            assertEquals(next.code, 0, next.stderr);
+            assertEquals(next.scratch, first.scratch);
+            assertEquals(next.stdout, `${first.scratch}\nshared\n`);
+          }
+          assertEquals((await Deno.stat(first.scratch!)).mode! & 0o777, 0o700);
+        }),
+    );
+
+    await t.step(
+      "different sessions in the same working directory cannot read or write each other's scratch",
+      () =>
+        withRunner(async (_working, run) => {
+          const id = sessionID();
+          const first = await run(
+            'await Deno.writeTextFile(Deno.args[0] + "/private.txt", "private");',
+            { sessionID: id },
+          );
+          assertEquals(first.code, 0, first.stderr);
+          assert(first.scratch);
+          const other = await run(
+            `
+            const foreign = ${JSON.stringify(first.scratch)};
+            const actions = [
+              () => Deno.readTextFile(foreign + "/private.txt"),
+              () => Deno.writeTextFile(foreign + "/private.txt", "changed"),
+              async () => { for await (const entry of Deno.readDir(foreign + "/..")) return entry.name; },
+              () => Deno.writeTextFile("forbidden.txt", "changed"),
+            ];
+            for (const action of actions) {
+              try { await action(); console.log("allowed"); }
+              catch (error) { console.log(error.name); }
+            }
+            await Deno.writeTextFile(Deno.args[0] + "/own.txt", "own");
+          `,
+            { sessionID: sessionID() },
+          );
+          assertEquals(other.code, 0, other.stderr);
+          assertNotEquals(other.scratch, first.scratch);
+          const denied = other.stdout.trim().split("\n");
+          assertEquals(denied.length, 4);
+          for (const error of denied) {
+            assertMatch(error, /^(NotCapable|PermissionDenied)$/);
+          }
+          assertEquals(
+            await Deno.readTextFile(join(first.scratch, "private.txt")),
+            "private",
+          );
+        }),
+    );
+
+    await t.step(
+      "concurrent invocations in one session use the same scratch directory",
+      () =>
+        withRunner(async (_working, run) => {
+          const id = sessionID();
+          const results = await Promise.all([0, 1, 2, 3].map((index) =>
+            run(
+              `await Deno.writeTextFile(Deno.args[0] + "/${index}.txt", "${index}");`,
+              {
+                sessionID: id,
+              },
+            )
+          ));
+          for (const [index, result] of results.entries()) {
+            assertEquals(result.code, 0, result.stderr);
+            assertEquals(result.scratch, results[0].scratch);
+            assertEquals(
+              await Deno.readTextFile(join(result.scratch!, `${index}.txt`)),
+              String(index),
+            );
+          }
+        }),
+    );
+
+    await t.step(
+      "without an OpenCode identity each invocation keeps separate scratch",
+      () =>
+        withRunner(async (_working, run) => {
+          const first = await run("");
+          const second = await run("");
+          assertEquals(first.code, 0, first.stderr);
+          assertEquals(second.code, 0, second.stderr);
+          assertNotEquals(first.scratch, second.scratch);
+        }),
+    );
+
+    await t.step(
+      "invalid OpenCode identities fail rather than selecting a shared or escaped path",
+      () =>
+        withRunner(async (_working, run) => {
+          for (
+            const id of [
+              "",
+              "../escape",
+              "ses_../escape",
+              "ses_a,b",
+              "ses_a/b",
+              "ses_a\n",
+              `ses_${"a".repeat(129)}`,
+            ]
+          ) {
+            const result = await run("", { sessionID: id });
+            assertEquals(result.code, 77, result.stderr);
+            assertMatch(result.stderr, /Invalid OPENCODE_SESSION_ID/);
+            assertEquals(result.scratch, undefined);
+          }
+        }),
+    );
+
+    await t.step(
+      "session scratch refuses symlinks and non-private existing directories",
+      () =>
+        withRunner(async (working, run) => {
+          const id = sessionID();
+          const first = await run("", { sessionID: id });
+          assertEquals(first.code, 0, first.stderr);
+          assert(first.scratch);
+          await Deno.chmod(first.scratch, 0o755);
+          const publicDirectory = await run("", { sessionID: id });
+          assertEquals(publicDirectory.code, 77);
+          assertMatch(
+            publicDirectory.stderr,
+            /Session scratch must be a private owned directory/,
+          );
+          await Deno.chmod(first.scratch, 0o700);
+          await Deno.remove(first.scratch, { recursive: true });
+          await Deno.symlink(working, first.scratch);
+          try {
+            const symlink = await run("", { sessionID: id });
+            assertEquals(symlink.code, 77);
+            assertMatch(
+              symlink.stderr,
+              /Session scratch must be a private owned directory/,
+            );
+          } finally {
+            await Deno.remove(first.scratch);
+            await Deno.mkdir(first.scratch, { mode: 0o700 });
+          }
+        }),
+    );
 
     await t.step(
       "symlinked runner ignores caller environment and project config, retaining private outputs",
@@ -103,7 +271,7 @@ Deno.test("installed run-secure-js", async (t) => {
       await Deno.writeTextFile(Deno.args[0] + "/output.txt", input);
       console.log(JSON.stringify({ cwd: Deno.cwd(), args: Deno.args, version: Deno.version.deno }));
     `,
-            { executable },
+            { executable, sessionID: sessionID() },
           );
           assertEquals(result.code, 0, result.stderr);
           assert(result.scratch);
@@ -222,10 +390,14 @@ Deno.test("installed run-secure-js", async (t) => {
       "runner retains scratch outputs on script failure",
       () =>
         withRunner(async (_working, run) => {
-          const result = await run(`
+          const id = sessionID();
+          const result = await run(
+            `
       await Deno.writeTextFile(Deno.args[0] + "/partial.txt", "retained");
       throw new Error("expected failure");
-    `);
+    `,
+            { sessionID: id },
+          );
           assertEquals(result.code, 1);
           assertMatch(result.stderr, /expected failure/);
           assert(result.scratch);
@@ -233,6 +405,13 @@ Deno.test("installed run-secure-js", async (t) => {
             await Deno.readTextFile(join(result.scratch, "partial.txt")),
             "retained",
           );
+          const next = await run(
+            'console.log(await Deno.readTextFile(Deno.args[0] + "/partial.txt"));',
+            { sessionID: id },
+          );
+          assertEquals(next.code, 0, next.stderr);
+          assertEquals(next.scratch, result.scratch);
+          assertEquals(next.stdout, "retained\n");
         }),
     );
 
