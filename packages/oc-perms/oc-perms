@@ -1,6 +1,0 @@
-#!/bin/sh
-set -eu
-directory="$(dirname -- "$(realpath -- "$0")")"
-exec deno run --config "$directory/deno.json" --no-prompt \
-  --allow-read --allow-write --allow-env=HOME,XDG_CONFIG_HOME \
-  --allow-run=/usr/bin/diff "$directory/cli.ts" "$@"

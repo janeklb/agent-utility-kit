@@ -96,9 +96,6 @@ async function install(args: string[]) {
       await Deno.copyFile(join(source, file), join(stage, file));
     }
     await copyTree(join(source, "packages"), join(stage, "packages"), true);
-    if (existingData && await lstatIfExists(join(data, "cache"))) {
-      await copyTree(join(data, "cache"), join(stage, "cache"));
-    }
     const cached = await new Deno.Command(deno, {
       args: [
         "cache",

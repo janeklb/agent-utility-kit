@@ -1,33 +1,39 @@
 import { assert, assertEquals, assertMatch } from "@std/assert";
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { parse } from "jsonc-parser";
+import { withInstaller } from "../../installer/test_helpers.ts";
 
 const pattern = "gh run view *";
 const original = '{\n  "permissions": [], // keep\n}\n';
 
-Deno.test("launcher works outside workspace: help, default config, diff, dry-run and apply", async () => {
-  const scratch = await Deno.makeTempDir({ prefix: "oc-perms-test-" });
-  try {
+Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", () =>
+  withInstaller(async ({ home, bin, checkout, install }) => {
+    const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+    const installed = await install();
+    assertEquals(installed.code, 0, text(installed.stderr));
+    await Deno.remove(checkout, { recursive: true });
+    const scratch = join(home, "project");
+    await Deno.mkdir(scratch);
     const directory = join(scratch, "opencode");
     await Deno.mkdir(directory);
     const config = join(directory, "opencode.jsonc");
     await writeFile(config, original);
-    const launcher = fileURLToPath(new URL("./oc-perms", import.meta.url));
+    const launcher = join(bin, "oc-perms");
     const run = (...args: string[]) =>
       new Deno.Command("/bin/sh", {
         args: [launcher, ...args],
         cwd: scratch,
+        clearEnv: true,
         env: {
-          PATH: `${dirname(Deno.execPath())}:/usr/bin:/bin`,
+          HOME: home,
+          PATH: "/usr/bin:/bin",
           XDG_CONFIG_HOME: scratch,
         },
         stdin: "null",
         stdout: "piped",
         stderr: "piped",
       }).output();
-    const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
     const help = await run("--help");
     assertEquals(help.code, 0, text(help.stderr));
     assertMatch(text(help.stdout), /Usage: oc-perms/);
@@ -64,7 +70,8 @@ Deno.test("launcher works outside workspace: help, default config, diff, dry-run
             pattern,
           ],
           cwd: scratch,
-          env: { PATH: `${dirname(Deno.execPath())}:/usr/bin:/bin` },
+          clearEnv: true,
+          env: { HOME: home, PATH: "/usr/bin:/bin" },
           stdin: "piped",
           stdout: "piped",
           stderr: "piped",
@@ -125,7 +132,4 @@ Deno.test("launcher works outside workspace: help, default config, diff, dry-run
     assertEquals(repeated.code, 0, text(repeated.stderr));
     assertMatch(text(repeated.stdout), /no changes made/);
     assertEquals(await readFile(config, "utf8"), restored);
-  } finally {
-    await Deno.remove(scratch, { recursive: true });
-  }
-});
+  }));

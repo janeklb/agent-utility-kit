@@ -34,7 +34,7 @@ source ${quote(join(data, "packages/run-secure-js/runner.sh"))}
   const flags = name === "oc-perms"
     ? `--config ${quote(join(data, "deno.json"))} --lock ${
       quote(join(data, "deno.lock"))
-    } --frozen --cached-only --node-modules-dir=none --allow-read --allow-write --allow-env=HOME,XDG_CONFIG_HOME --allow-run=/usr/bin/diff`
+    } --frozen --cached-only --node-modules-dir=none --allow-read --allow-write --allow-env=HOME,XDG_CONFIG_HOME --allow-sys=homedir --allow-run=/usr/bin/diff`
     : "--no-config --no-lock --no-npm --allow-run=/usr/bin/find";
   return `${header}export DENO_DIR=${quote(join(data, "cache"))}
 export DENO_NO_UPDATE_CHECK=1

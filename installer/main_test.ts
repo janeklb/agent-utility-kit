@@ -147,6 +147,45 @@ Deno.test("installation preserves legacy commands and settings, works offline an
     );
   }));
 
+Deno.test("installed oc-perms finds its default config using homedir", () =>
+  withInstaller(async ({ home, bin, install }) => {
+    const installed = await install();
+    assertEquals(installed.code, 0, text(installed.stderr));
+    const directory = join(home, ".config/opencode");
+    await Deno.mkdir(directory, { recursive: true });
+    const config = join(directory, "opencode.jsonc");
+    const original = '{"permissions":[]}\n';
+    await Deno.writeTextFile(config, original);
+
+    const result = await new Deno.Command("/bin/sh", {
+      args: [join(bin, "oc-perms"), "--dry-run", "allow", "test *"],
+      cwd: home,
+      clearEnv: true,
+      env: { HOME: home, PATH: "/usr/bin:/bin" },
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    assertEquals(result.code, 0, text(result.stderr));
+    assertMatch(text(result.stdout), /\+.*"effect": "allow"/);
+    assertEquals(await Deno.readTextFile(config), original);
+  }));
+
+Deno.test("reinstallation rebuilds dependencies without copying the old cache", () =>
+  withInstaller(async ({ data, install }) => {
+    const installed = await install();
+    assertEquals(installed.code, 0, text(installed.stderr));
+    const directory = join(data, "cache/node_compat_bin");
+    await Deno.mkdir(directory, { recursive: true });
+    await Deno.symlink(Deno.execPath(), join(directory, "node"));
+    const unrelated = join(data, "cache/unrelated.txt");
+    await Deno.writeTextFile(unrelated, "old runtime cache artifact\n");
+
+    const updated = await install();
+    assertEquals(updated.code, 0, text(updated.stderr));
+    await assertRejects(() => Deno.lstat(unrelated), Deno.errors.NotFound);
+  }));
+
 Deno.test("installer reports guard failures without assertion internals", () =>
   withInstaller(async ({ data, install }) => {
     for (
