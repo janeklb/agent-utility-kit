@@ -5,7 +5,7 @@ import {
   assertNotMatch,
   assertRejects,
 } from "@std/assert";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { renderPolicy } from "./scripts.ts";
 import { withInstaller } from "./test_helpers.ts";
 
@@ -110,6 +110,80 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
       text(missing.stderr),
       /runtime is missing; rerun mise exec -- deno task install/,
     );
+  }));
+
+Deno.test("installation filters package files and removes obsolete payload files", () =>
+  withInstaller(async ({ data, checkout, install }) => {
+    for (
+      const [file, contents] of Object.entries({
+        "packages/oc-perms/extra.ts": "export {};\n",
+        "packages/oc-perms/extra_test.ts": "not needed at runtime\n",
+        "packages/oc-perms/fixtures/example.json": "{}\n",
+        "packages/oc-perms/nested/helper.ts": "export {};\n",
+        "packages/oc-perms/nested/helper_test.ts": "not needed at runtime\n",
+        "packages/oc-perms/nested/deno.jsonc": "{}\n",
+        "packages/oc-perms/nested/deno.lock": "{}\n",
+      })
+    ) {
+      const path = join(checkout, file);
+      await Deno.mkdir(dirname(path), { recursive: true });
+      await Deno.writeTextFile(path, contents);
+    }
+    const assertLayout = async () => {
+      for (
+        const [directory, expected] of Object.entries({
+          "": [
+            "cache",
+            "deno.json",
+            "deno.lock",
+            "installation.json",
+            "packages",
+          ],
+          packages: ["oc-perms", "run-secure-js", "safe-find"],
+          "packages/oc-perms": [
+            "cli.ts",
+            "deno.json",
+            "edit.ts",
+            "extra.ts",
+            "mod.ts",
+            "nested",
+          ],
+          "packages/oc-perms/nested": ["deno.jsonc", "deno.lock", "helper.ts"],
+          "packages/run-secure-js": ["deno.json", "runner.sh"],
+          "packages/safe-find": ["cli.ts", "deno.json", "mod.ts"],
+        })
+      ) {
+        const actual = [];
+        for await (const entry of Deno.readDir(join(data, directory))) {
+          actual.push(entry.name);
+        }
+        assertEquals(actual.sort(), expected, directory || "installation root");
+      }
+    };
+    const installed = await install();
+    assertEquals(installed.code, 0, text(installed.stderr));
+    await assertLayout();
+
+    await Deno.writeTextFile(
+      join(data, "packages/oc-perms/README.md"),
+      "old docs",
+    );
+    await Deno.writeTextFile(join(data, "obsolete.txt"), "old payload");
+    const updated = await install();
+    assertEquals(updated.code, 0, text(updated.stderr));
+    await assertLayout();
+  }));
+
+Deno.test("installer rejects symlinked runtime files", () =>
+  withInstaller(async ({ checkout, data, install }) => {
+    const source = join(checkout, "packages/oc-perms/mod.ts");
+    const target = join(checkout, "linked-mod.ts");
+    await Deno.rename(source, target);
+    await Deno.symlink(target, source);
+    const result = await install();
+    assertEquals(result.code, 1);
+    assertMatch(text(result.stderr), /Cannot install non-regular source:/);
+    await assertRejects(() => Deno.lstat(data), Deno.errors.NotFound);
   }));
 
 Deno.test("explicit roots replace policy while flagless reinstalls preserve it", () =>

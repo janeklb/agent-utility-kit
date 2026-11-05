@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { assert } from "@std/assert";
 
 export async function lstatIfExists(path: string) {
   try {
@@ -9,22 +10,20 @@ export async function lstatIfExists(path: string) {
   }
 }
 
-export async function copyTree(from: string, to: string, excludeTests = false) {
-  await Deno.mkdir(to, { recursive: true, mode: 0o700 });
+export async function copyRuntimeFiles(from: string, to: string) {
   for await (const entry of Deno.readDir(from)) {
-    if (excludeTests && entry.name.endsWith("_test.ts")) continue;
+    const source = join(from, entry.name);
+    const destination = join(to, entry.name);
     if (entry.isDirectory) {
-      await copyTree(
-        join(from, entry.name),
-        join(to, entry.name),
-        excludeTests,
-      );
-    } else if (entry.isFile) {
-      await Deno.copyFile(join(from, entry.name), join(to, entry.name));
-    } else {
-      throw new Error(
-        `Cannot install non-regular source: ${join(from, entry.name)}`,
-      );
+      await copyRuntimeFiles(source, destination);
+    } else if (
+      (entry.name.endsWith(".ts") && !entry.name.endsWith("_test.ts")) ||
+      entry.name.endsWith(".sh") ||
+      ["deno.json", "deno.jsonc", "deno.lock"].includes(entry.name)
+    ) {
+      assert(entry.isFile, `Cannot install non-regular source: ${source}`);
+      await Deno.mkdir(to, { recursive: true, mode: 0o700 });
+      await Deno.copyFile(source, destination);
     }
   }
 }

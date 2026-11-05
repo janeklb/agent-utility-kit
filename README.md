@@ -31,6 +31,12 @@ The installer creates:
 - `~/.config/ai-toolkit/`: machine-local security settings, preserved on
   reinstall unless root flags explicitly request a policy replacement.
 
+The installer copies the root Deno configuration and lockfile. Within packages,
+it recursively copies non-test TypeScript (`.ts`, excluding `_test.ts`), shell
+scripts (`.sh`), and Deno files (`deno.json`, `deno.jsonc`, `deno.lock`). Other
+files, including READMEs, are excluded, as are empty directories. Reinstalling
+removes obsolete installed files.
+
 Ensure `~/.local/bin` is on your shell or agent's `PATH`, before any legacy
 command directories. Installed commands use their own configuration and cache,
 work outside this checkout, and do not download dependencies during ordinary

@@ -1,7 +1,7 @@
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert } from "@std/assert";
-import { copyTree, lstatIfExists } from "./fs.ts";
+import { copyRuntimeFiles, lstatIfExists } from "./fs.ts";
 import {
   commands,
   launcherMarker,
@@ -91,7 +91,7 @@ async function install(args: string[]) {
     for (const file of ["deno.json", "deno.lock"]) {
       await Deno.copyFile(join(source, file), join(stage, file));
     }
-    await copyTree(join(source, "packages"), join(stage, "packages"), true);
+    await copyRuntimeFiles(join(source, "packages"), join(stage, "packages"));
     const cached = await new Deno.Command(deno, {
       args: [
         "cache",
