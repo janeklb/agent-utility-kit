@@ -1,4 +1,4 @@
-import { strict as assert } from "node:assert";
+import { assert, assertEquals, assertMatch } from "@std/assert";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,22 +29,22 @@ Deno.test("launcher works outside workspace: help, default config, diff, dry-run
       }).output();
     const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
     const help = await run("--help");
-    assert.equal(help.code, 0, text(help.stderr));
-    assert.match(text(help.stdout), /Usage: oc-perms/);
+    assertEquals(help.code, 0, text(help.stderr));
+    assertMatch(text(help.stdout), /Usage: oc-perms/);
     const preview = await run("--dry-run", "allow", pattern);
-    assert.equal(preview.code, 0, text(preview.stderr));
-    assert.match(text(preview.stdout), /\+.*"effect": "allow"/);
-    assert.equal(await readFile(config, "utf8"), original);
+    assertEquals(preview.code, 0, text(preview.stderr));
+    assertMatch(text(preview.stdout), /\+.*"effect": "allow"/);
+    assertEquals(await readFile(config, "utf8"), original);
     const applied = await run("--yes", "allow", pattern);
-    assert.equal(applied.code, 0, text(applied.stderr));
-    assert.deepEqual(parse(await readFile(config, "utf8")).permissions, [{
+    assertEquals(applied.code, 0, text(applied.stderr));
+    assertEquals(parse(await readFile(config, "utf8")).permissions, [{
       action: "shell",
       resource: pattern,
       effect: "allow",
     }]);
     const invalid = await run("block", pattern);
-    assert.equal(invalid.code, 1);
-    assert.match(text(invalid.stderr), /Effect must be/);
+    assertEquals(invalid.code, 1);
+    assertMatch(text(invalid.stderr), /Effect must be/);
     for (const answer of ["n", "y"]) {
       await writeFile(config, original);
       const beforeConfirmation = (await readdir(directory)).sort();
@@ -87,19 +87,19 @@ Deno.test("launcher works outside workspace: help, default config, diff, dry-run
           writer.releaseLock();
         }
         const status = await child.status;
-        assert.equal(status.code, 0, output + await stderr);
+        assertEquals(status.code, 0, output + await stderr);
         assert(answered, output);
         const afterConfirmation = (await readdir(directory)).sort();
         assert(
           !afterConfirmation.some((name) => name.startsWith(".oc-perms-")),
         );
         if (answer === "n") {
-          assert.match(output, /Cancelled/);
-          assert.equal(await readFile(config, "utf8"), original);
-          assert.deepEqual(afterConfirmation, beforeConfirmation);
+          assertMatch(output, /Cancelled/);
+          assertEquals(await readFile(config, "utf8"), original);
+          assertEquals(afterConfirmation, beforeConfirmation);
         } else {
-          assert.match(output, /Updated/);
-          assert.equal(
+          assertMatch(output, /Updated/);
+          assertEquals(
             parse(await readFile(config, "utf8")).permissions[0].effect,
             "allow",
           );
@@ -111,20 +111,20 @@ Deno.test("launcher works outside workspace: help, default config, diff, dry-run
     await writeFile(config, original);
     for (const effect of ["deny", "allow", "deny"]) {
       const result = await run("--yes", effect, pattern);
-      assert.equal(result.code, 0, text(result.stderr));
-      assert.match(text(result.stdout), /Updated/);
+      assertEquals(result.code, 0, text(result.stderr));
+      assertMatch(text(result.stdout), /Updated/);
     }
     const restored = await readFile(config, "utf8");
-    assert.deepEqual(
+    assertEquals(
       parse(restored).permissions.map(
         (rule: { effect: string }) => rule.effect,
       ),
       ["deny", "allow", "deny"],
     );
     const repeated = await run("--yes", "deny", pattern);
-    assert.equal(repeated.code, 0, text(repeated.stderr));
-    assert.match(text(repeated.stdout), /no changes made/);
-    assert.equal(await readFile(config, "utf8"), restored);
+    assertEquals(repeated.code, 0, text(repeated.stderr));
+    assertMatch(text(repeated.stdout), /no changes made/);
+    assertEquals(await readFile(config, "utf8"), restored);
   } finally {
     await Deno.remove(scratch, { recursive: true });
   }

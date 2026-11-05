@@ -1,4 +1,4 @@
-import { strict as assert } from "node:assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { findArgs, main } from "./mod.ts";
 
 for (
@@ -34,11 +34,11 @@ for (
 ) {
   Deno.test(`accept ${JSON.stringify(args)}`, () => {
     const result = findArgs(args);
-    assert.equal(result[0], "-P");
+    assertEquals(result[0], "-P");
     assert(result.length >= 2);
     if (args.length && !args[0].startsWith("-")) {
-      assert.deepEqual(result.slice(1), args);
-    } else assert.deepEqual(result.slice(1), [".", ...args]);
+      assertEquals(result.slice(1), args);
+    } else assertEquals(result.slice(1), [".", ...args]);
   });
 }
 
@@ -67,20 +67,26 @@ for (
   ]
 ) {
   Deno.test(`reject ${action} before launching anything`, () => {
-    assert.throws(() =>
-      main([".", action, "target"], () => {
-        throw new Error("LAUNCHED");
-      }), /Unsupported argument/);
-    assert.throws(
+    assertThrows(
+      () =>
+        main([".", action, "target"], () => {
+          throw new Error("LAUNCHED");
+        }),
+      Error,
+      "Unsupported argument",
+    );
+    assertThrows(
       () => findArgs([".", "-name", "*.ts", "-o", action]),
-      /Unsupported argument/,
+      Error,
+      "Unsupported argument",
     );
   });
 }
 Deno.test("reject unknown positional arguments inside expressions", () => {
-  assert.throws(
+  assertThrows(
     () => findArgs([".", "-name", "*.ts", "unexpected"]),
-    /Unsupported argument/,
+    Error,
+    "Unsupported argument",
   );
 });
 Deno.test("validate operand arity and types", () => {
@@ -95,28 +101,37 @@ Deno.test("validate operand arity and types", () => {
       "-maxdepth",
     ]
   ) {
-    assert.throws(() => findArgs([".", flag]), /Missing value/);
+    assertThrows(() => findArgs([".", flag]), Error, "Missing value");
   }
   for (const value of ["-delete", "-1", "1; touch marker", "1.5"]) {
-    assert.throws(
+    assertThrows(
       () => findArgs([".", "-maxdepth", value]),
-      /nonnegative integer/,
+      Error,
+      "nonnegative integer",
     );
   }
   for (const value of ["-exec", "ff", "z"]) {
-    assert.throws(() => findArgs([".", "-type", value]), /-type requires/);
+    assertThrows(
+      () => findArgs([".", "-type", value]),
+      Error,
+      "-type requires",
+    );
   }
   for (const value of ["", "a\0b"]) {
-    assert.throws(() => findArgs([".", "-name", value]), /Arguments must/);
+    assertThrows(
+      () => findArgs([".", "-name", value]),
+      Error,
+      "Arguments must",
+    );
   }
 });
 Deno.test("launch only fixed find with literal argv, no shell and minimal environment", () => {
   let calls = 0;
-  assert.equal(
+  assertEquals(
     main([".", "-name", "$(touch marker)"], (binary, options) => {
       calls++;
-      assert.equal(binary, "/usr/bin/find");
-      assert.deepEqual(options, {
+      assertEquals(binary, "/usr/bin/find");
+      assertEquals(options, {
         args: ["-P", ".", "-name", "$(touch marker)"],
         stdin: "inherit",
         stdout: "inherit",
@@ -128,13 +143,17 @@ Deno.test("launch only fixed find with literal argv, no shell and minimal enviro
     }),
     0,
   );
-  assert.equal(calls, 1);
+  assertEquals(calls, 1);
 });
 Deno.test("propagate find failure and launch errors", () => {
-  assert.equal(main(["."], () => ({ code: 1, signal: null })), 1);
-  assert.equal(main(["."], () => ({ code: 130, signal: "SIGINT" })), 1);
-  assert.throws(() =>
-    main(["."], () => {
-      throw new Error("Unavailable");
-    }), /Unavailable/);
+  assertEquals(main(["."], () => ({ code: 1, signal: null })), 1);
+  assertEquals(main(["."], () => ({ code: 130, signal: "SIGINT" })), 1);
+  assertThrows(
+    () =>
+      main(["."], () => {
+        throw new Error("Unavailable");
+      }),
+    Error,
+    "Unavailable",
+  );
 });

@@ -1,4 +1,4 @@
-import { strict as assert } from "node:assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { parse, type ParseError } from "jsonc-parser";
 import { addPermission } from "./edit.ts";
 
@@ -24,13 +24,13 @@ for (const [i, source] of fixtures.entries()) {
       const errors: ParseError[] = [];
       const before = parse(source);
       const after = parse(result.text, errors, { allowTrailingComma: true });
-      assert.equal(errors.length, 0);
-      assert.deepEqual(after.permissions, [...before.permissions, rule]);
+      assertEquals(errors.length, 0);
+      assertEquals(after.permissions, [...before.permissions, rule]);
       if (source.includes("// keep")) assert(result.text.includes("// keep"));
       if (source.includes("/* keep */")) {
         assert(result.text.includes("/* keep */"));
       }
-      assert.equal(
+      assertEquals(
         addPermission(result.text, effect, pattern).text,
         result.text,
       );
@@ -46,11 +46,11 @@ Deno.test("surgical insertion before comments, unrelated config unchanged", () =
       "  ], // array",
       `    { "action": "shell", "resource": "gh run view *", "effect": "allow" }\n  ], // array`,
     );
-  assert.equal(addPermission(source, "allow", pattern).text, expected);
+  assertEquals(addPermission(source, "allow", pattern).text, expected);
 });
 Deno.test("escaped quotes and backslashes", () => {
   const resource = 'tool "quoted" C:\\path\\*';
-  assert.equal(
+  assertEquals(
     parse(addPermission('{"permissions":[]}', "allow", resource).text)
       .permissions[0].resource,
     resource,
@@ -68,22 +68,23 @@ Deno.test("reject malformed, missing, duplicate, or non-array permissions", () =
       '{"permissions":[{"action":"shell","action":"read","resource":"*","effect":"allow"}]}',
     ]
   ) {
-    assert.throws(() => addPermission(source, "allow", pattern));
+    assertThrows(() => addPermission(source, "allow", pattern));
   }
   for (const resource of ["", "  ", "a\nb", "a\rb", "a\0b"]) {
-    assert.throws(() => addPermission('{"permissions":[]}', "allow", resource));
+    assertThrows(() => addPermission('{"permissions":[]}', "allow", resource));
   }
 });
 Deno.test("warn conservatively about shell ask/deny rules", () => {
   const source =
     '{"permissions":[{"action":"*","resource":"*","effect":"ask"},{"action":"shell","resource":"git push *","effect":"deny"},{"action":"read","resource":"*","effect":"deny"}]}';
-  assert.equal(addPermission(source, "allow", pattern).warnings.length, 2);
+  assertEquals(addPermission(source, "allow", pattern).warnings.length, 2);
 });
 Deno.test("reject invalid effects in editor", () => {
   for (const effect of [undefined, "", "ALLOW", "block", "allow "]) {
-    assert.throws(
+    assertThrows(
       () => addPermission('{"permissions":[]}', effect, pattern),
-      /Effect must be/,
+      Error,
+      "Effect must be",
     );
   }
 });
@@ -91,11 +92,11 @@ Deno.test("different effects for the same pattern append rather than count as du
   let source = '{"permissions":[]}';
   for (const effect of ["allow", "ask", "deny", "allow", "ask", "deny"]) {
     const edit = addPermission(source, effect, pattern);
-    assert.equal(edit.changed, true);
-    assert.equal(parse(edit.text).permissions.at(-1).effect, effect);
+    assertEquals(edit.changed, true);
+    assertEquals(parse(edit.text).permissions.at(-1).effect, effect);
     source = edit.text;
   }
-  assert.deepEqual(
+  assertEquals(
     parse(source).permissions.map((rule: { effect: string }) => rule.effect),
     ["allow", "ask", "deny", "allow", "ask", "deny"],
   );
@@ -106,11 +107,11 @@ Deno.test("earlier identical rules do not suppress appending after wildcard rule
     const later = { action, resource: "*", effect: "allow" };
     const source = JSON.stringify({ permissions: [rule, later] });
     const result = addPermission(source, "deny", pattern);
-    assert.equal(result.changed, true);
-    assert.deepEqual(parse(result.text).permissions, [rule, later, rule]);
+    assertEquals(result.changed, true);
+    assertEquals(parse(result.text).permissions, [rule, later, rule]);
     const repeated = addPermission(result.text, "deny", pattern);
-    assert.equal(repeated.changed, false);
-    assert.equal(repeated.text, result.text);
+    assertEquals(repeated.changed, false);
+    assertEquals(repeated.text, result.text);
   }
 });
 Deno.test("only a final identical rule is skipped, without resolving later patterns", () => {
@@ -118,14 +119,14 @@ Deno.test("only a final identical rule is skipped, without resolving later patte
   const later = { action: "read", resource: "*", effect: "deny" };
   const source = JSON.stringify({ permissions: [rule, later] });
   const result = addPermission(source, "allow", pattern);
-  assert.equal(result.changed, true);
-  assert.deepEqual(parse(result.text).permissions, [rule, later, rule]);
+  assertEquals(result.changed, true);
+  assertEquals(parse(result.text).permissions, [rule, later, rule]);
 });
 Deno.test("warnings include earlier allow rules when adding ask or deny", () => {
   const source =
     '{"permissions":[{"action":"shell","resource":"*","effect":"allow"}]}';
   for (const effect of ["ask", "deny"]) {
-    assert.deepEqual(addPermission(source, effect, pattern).warnings, [
+    assertEquals(addPermission(source, effect, pattern).warnings, [
       'Earlier allow rule: "*"',
     ]);
   }

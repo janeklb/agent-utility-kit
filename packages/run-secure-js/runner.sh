@@ -1,4 +1,4 @@
-#!/bin/bash -p
+# Sourced by the installed Bash -p launcher after loading its fixed policy file.
 set -euo pipefail
 
 # This is a local macOS runner. Do not let project PATH, HOME, TMPDIR, or
@@ -18,26 +18,20 @@ fail() {
 }
 
 cwd="$(pwd -P)"
-home_directory="$(/bin/realpath /Users/janek)"
+home_directory="$(/bin/realpath "$home_directory")"
 # Reject home and its ancestors even if an allowed root is reconfigured later.
 if [[ "$cwd" = / || "$cwd" = "$home_directory" || "$home_directory" = "$cwd/"* ]]; then
   fail "Refusing home directory or ancestor: $cwd"
 fi
-case "$cwd" in
-  "$home_directory/"*) ;;
-  *)
-    git_directory="$(/bin/realpath /Volumes/cs/git)"
-    case "$cwd" in
-      "$git_directory"|"$git_directory/"*) ;;
-      *) fail "Working directory is outside allowed locations: $cwd" ;;
-    esac
-    ;;
-esac
+allowed=false
+for root in "${allowed_roots[@]}"; do
+  root="$(/bin/realpath "$root")" || fail "Allowed root is missing: $root"
+  case "$cwd" in
+    "$root"|"$root/"*) allowed=true; break ;;
+  esac
+done
+[[ "$allowed" = true ]] || fail "Working directory is outside allowed locations: $cwd"
 cd -- "$cwd"
-
-# Pin the reviewed runtime: neither PATH nor project mise configuration selects it.
-deno_binary="$home_directory/.local/share/mise/installs/deno/2.9.5/bin/deno"
-[[ -x "$deno_binary" ]] || fail "Reviewed Deno binary is missing: $deno_binary"
 
 # Ignore caller TMPDIR. Each run gets a private directory, including Deno's
 # runtime-managed cache, and retains it even when the script fails.

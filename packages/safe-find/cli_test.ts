@@ -1,4 +1,4 @@
-import { strict as assert } from "node:assert";
+import { assertEquals, assertMatch, assertRejects } from "@std/assert";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,23 +23,23 @@ Deno.test("launcher via symlink: help, literal paths, real find, rejection and e
       }).output();
     const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
     const help = await run("--help");
-    assert.equal(help.code, 0, text(help.stderr));
-    assert.match(text(help.stdout), /Usage: safe-find/);
+    assertEquals(help.code, 0, text(help.stderr));
+    assertMatch(text(help.stdout), /Usage: safe-find/);
     const found = await run(".", "-name", "*.ts", "-print0");
-    assert.equal(found.code, 0, text(found.stderr));
-    assert.equal(text(found.stdout), "./file with spaces.ts\0");
+    assertEquals(found.code, 0, text(found.stderr));
+    assertEquals(text(found.stdout), "./file with spaces.ts\0");
     const literal = await run(".", "-name", "-exec");
-    assert.equal(literal.code, 0, text(literal.stderr));
-    assert.equal(text(literal.stdout), "./-exec\n");
+    assertEquals(literal.code, 0, text(literal.stderr));
+    assertEquals(text(literal.stdout), "./-exec\n");
     const rejected = await run(".", "-exec", "/usr/bin/touch", "marker", ";");
-    assert.equal(rejected.code, 64, text(rejected.stderr));
-    assert.match(text(rejected.stderr), /Unsupported argument/);
-    await assert.rejects(
+    assertEquals(rejected.code, 64, text(rejected.stderr));
+    assertMatch(text(rejected.stderr), /Unsupported argument/);
+    await assertRejects(
       () => Deno.stat(join(scratch, "marker")),
       Deno.errors.NotFound,
     );
     const missing = await run("./nonexistent");
-    assert.equal(missing.code, 1);
+    assertEquals(missing.code, 1);
   } finally {
     await Deno.remove(scratch, { recursive: true });
   }

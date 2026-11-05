@@ -1,0 +1,202 @@
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { assert } from "@std/assert";
+import { copyTree, lstatIfExists } from "./fs.ts";
+import {
+  commands,
+  launcherMarker,
+  renderLauncher,
+  renderPolicy,
+} from "./scripts.ts";
+
+const source = fileURLToPath(new URL("../", import.meta.url));
+const usage =
+  "Usage: deno task install [--allow-run-secure-js-root PATH ...]\nAdditional roots initialize a new run-secure-js policy; existing policy is preserved.";
+
+async function install(args: string[]) {
+  if (args.includes("--help")) {
+    console.log(usage);
+    return;
+  }
+  assert(Deno.build.os === "darwin", "ai-toolkit requires macOS.");
+  const roots: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    assert(
+      args[i] === "--allow-run-secure-js-root" && args[i + 1] &&
+        !args[i + 1].startsWith("--"),
+      usage,
+    );
+    roots.push(await Deno.realPath(resolve(args[++i])));
+  }
+  const requestedHome = Deno.env.get("HOME");
+  assert(
+    requestedHome && isAbsolute(requestedHome),
+    "HOME must name an absolute user directory.",
+  );
+  const home = await Deno.realPath(requestedHome);
+  assert(home !== "/", "HOME must name a user directory.");
+  const deno = await Deno.realPath(Deno.execPath());
+  const bin = join(home, ".local/bin");
+  const data = join(home, ".local/share/ai-toolkit");
+  const policy = join(home, ".config/ai-toolkit/run-secure-js.sh");
+  const existingPolicy = await lstatIfExists(policy);
+  if (existingPolicy) {
+    assert(
+      existingPolicy.isFile && !existingPolicy.isSymlink,
+      `Policy must be a regular file: ${policy}`,
+    );
+    assert(
+      roots.length === 0,
+      `Policy already exists; edit ${policy} to change allowed roots.`,
+    );
+  }
+  const existingData = await lstatIfExists(data);
+  if (existingData) {
+    assert(
+      existingData.isDirectory && !existingData.isSymlink,
+      `Refusing unrelated installation path: ${data}`,
+    );
+    let managed = false;
+    try {
+      const state = JSON.parse(
+        await Deno.readTextFile(join(data, "installation.json")),
+      );
+      managed = state.toolkit === "ai-toolkit" && state.version === 1;
+    } catch (error) {
+      if (
+        !(error instanceof Deno.errors.NotFound) &&
+        !(error instanceof SyntaxError)
+      ) throw error;
+    }
+    assert(managed, `Refusing unrelated installation: ${data}`);
+  }
+
+  const destinations = new Map<string, string>();
+  for (const name of commands) {
+    const path = join(bin, name);
+    const info = await lstatIfExists(path);
+    if (info) {
+      assert(
+        info.isFile && !info.isSymlink &&
+          (await Deno.readTextFile(path)).split("\n").includes(launcherMarker),
+        `Refusing to overwrite existing command: ${path}`,
+      );
+    }
+    destinations.set(path, renderLauncher(name, deno, data, policy));
+  }
+  await Deno.mkdir(dirname(data), { recursive: true });
+  const stage = await Deno.makeTempDir({
+    dir: dirname(data),
+    prefix: ".ai-toolkit-install-",
+  });
+  const pending: { temp: string; path: string }[] = [];
+  let previous: string | undefined;
+  try {
+    for (const file of ["deno.json", "deno.lock"]) {
+      await Deno.copyFile(join(source, file), join(stage, file));
+    }
+    await copyTree(join(source, "packages"), join(stage, "packages"), true);
+    if (existingData && await lstatIfExists(join(data, "cache"))) {
+      await copyTree(join(data, "cache"), join(stage, "cache"));
+    }
+    const cached = await new Deno.Command(deno, {
+      args: [
+        "cache",
+        "--config",
+        join(stage, "deno.json"),
+        "--lock",
+        join(stage, "deno.lock"),
+        "--frozen",
+        "--node-modules-dir=none",
+        join(stage, "packages/oc-perms/cli.ts"),
+        join(stage, "packages/safe-find/cli.ts"),
+      ],
+      clearEnv: true,
+      env: {
+        HOME: home,
+        DENO_DIR: join(stage, "cache"),
+        DENO_NO_UPDATE_CHECK: "1",
+        DENO_TLS_CA_STORE: "mozilla,system",
+        PATH: "/usr/bin:/bin",
+      },
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    if (!cached.success) {
+      throw new Error(
+        `Could not prepare dependencies:\n${
+          new TextDecoder().decode(cached.stderr)
+        }`,
+      );
+    }
+    await Deno.writeTextFile(
+      join(stage, "installation.json"),
+      JSON.stringify({ toolkit: "ai-toolkit", version: 1, deno }, null, 2) +
+        "\n",
+    );
+
+    for (const [path, text] of destinations) {
+      await Deno.mkdir(dirname(path), { recursive: true });
+      const temp = await Deno.makeTempFile({
+        dir: dirname(path),
+        prefix: ".ai-toolkit-launcher-",
+      });
+      pending.push({ temp, path });
+      await Deno.writeTextFile(temp, text);
+      await Deno.chmod(temp, 0o755);
+    }
+    if (!existingPolicy) {
+      await Deno.mkdir(dirname(policy), { recursive: true, mode: 0o700 });
+      const allowed = [
+        ...new Set([
+          home,
+          ...roots.length ? roots : [await Deno.realPath(source)],
+        ]),
+      ];
+      await Deno.writeTextFile(
+        policy,
+        renderPolicy(home, allowed),
+        { createNew: true, mode: 0o600 },
+      );
+    }
+    if (existingData) {
+      previous = `${data}.previous-${crypto.randomUUID()}`;
+      await Deno.rename(data, previous);
+    }
+    try {
+      await Deno.rename(stage, data);
+    } catch (error) {
+      if (previous) await Deno.rename(previous, data);
+      previous = undefined;
+      throw error;
+    }
+    for (const { temp, path } of pending) await Deno.rename(temp, path);
+    if (previous) await Deno.remove(previous, { recursive: true });
+    console.log(
+      `Installed ${
+        commands.join(", ")
+      } in ${bin}\nDeno: ${deno}\nPolicy: ${policy}\nEnsure ${bin} is on PATH. Reinstall to update code or runtime paths.`,
+    );
+  } finally {
+    if (await lstatIfExists(stage)) {
+      await Deno.remove(stage, { recursive: true });
+    }
+    for (const { temp } of pending) {
+      if (await lstatIfExists(temp)) await Deno.remove(temp);
+    }
+  }
+}
+
+if (import.meta.main) {
+  try {
+    await install(Deno.args);
+  } catch (error) {
+    console.error(
+      `ai-toolkit install: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    Deno.exitCode = 1;
+  }
+}

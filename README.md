@@ -1,11 +1,45 @@
 # ai-toolkit
 
-Local AI-agent utilities. Requires macOS and Deno on `PATH`.
+Local AI-agent utilities for macOS. Installation and development use
+[mise](https://mise.jdx.dev/); installed commands do not require Deno on `PATH`.
+
+## Installation
+
+From this checkout:
+
+```sh
+mise install
+mise exec -- deno task install
+```
+
+The installer creates:
+
+- `~/.local/bin/`: command launchers bound to the selected Deno executable.
+- `~/.local/share/ai-toolkit/`: installed source files and cached dependencies.
+- `~/.config/ai-toolkit/`: machine-local security settings, created on first
+  install and preserved afterward.
+
+Ensure `~/.local/bin` is on your shell or agent's `PATH`, before any legacy
+command directories. Installed commands use their own configuration and cache,
+work outside this checkout, and do not download dependencies during ordinary
+execution.
+
+Rerun `mise exec -- deno task install` to update installed code or select a new
+runtime after changing the mise version. Keep that runtime installed; if it is
+removed, commands fail with a reinstall instruction rather than falling back to
+another Deno.
+
+Installation refuses unrelated command files and installation directories. It
+does not inspect or modify legacy commands in `~/bin` or OpenCode's scripts
+directory. OpenCode permissions and agent instructions are managed separately;
+installation does not enable automatic approval.
+
+For `run-secure-js`'s initial allowed roots and policy configuration, see its
+[setup notes](packages/run-secure-js/README.md#safety-and-local-setup).
 
 ## Development
 
-Use [mise](https://mise.jdx.dev/) to install the runtime selected in
-[`mise.toml`](mise.toml):
+Use the runtime selected in [`mise.toml`](mise.toml):
 
 ```sh
 mise install
@@ -16,24 +50,9 @@ mise exec -- deno task lint
 mise exec -- deno task fmt
 ```
 
-Tests use disposable fixtures, not the live OpenCode configuration. The
-`run-secure-js` tests require its reviewed local runtime and an allowed checkout
-location; see its
-[setup notes](packages/run-secure-js/README.md#safety-and-local-setup).
-
-## Local installation
-
-From this repository:
-
-```sh
-mkdir -p ~/bin
-ln -s "$PWD/packages/safe-find/safe-find" ~/bin/safe-find
-ln -s "$PWD/packages/oc-perms/oc-perms" ~/bin/oc-perms
-ln -s "$PWD/packages/run-secure-js/run-secure-js" ~/bin/run-secure-js
-```
-
-OpenCode permissions and agent instructions are managed separately; installing
-these commands does not enable automatic approval.
+Tests use disposable configurations and installations, not live OpenCode
+settings. Installer tests download locked dependencies into their fixture
+installations.
 
 ## Packages
 

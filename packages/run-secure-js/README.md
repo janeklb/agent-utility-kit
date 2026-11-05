@@ -17,10 +17,25 @@ them manually when no longer needed.
 
 ## Safety and local setup
 
-This is a macOS-specific, personal runner. It contains a reviewed absolute Deno
-path and allowed working-directory roots. Review those settings before
-installing it on another machine. `mise install` alone does not select the
-runner's runtime; the pinned executable must exist at the path in the launcher.
+The installed launcher binds to the Deno executable selected by
+`deno task install`. Reinstall to change the runtime; the runner never selects
+one from the caller's `PATH` or project configuration.
+
+Machine-specific policy lives in `~/.config/ai-toolkit/run-secure-js.sh`. First
+installation permits the user's home descendants and this checkout. To approve
+other roots instead of the checkout on first installation:
+
+```sh
+mise exec -- deno task install --allow-run-secure-js-root /path/to/checkouts
+```
+
+`--allow-run-secure-js-root` can be repeated. Existing policy is never
+overwritten; edit its `allowed_roots` array to change the approved locations
+after installation. Paths are checked by their physical location, so each
+configured root must exist.
+
+This is **trusted shell configuration**, loaded from a fixed installation-time
+path. Keep it private and user-owned; do not source project-supplied policy.
 
 Invoke the executable directly, not through `sh` or an unprivileged Bash
 invocation. The privileged-mode Bash shebang and fixed runtime path prevent
@@ -40,9 +55,9 @@ reading a symlink inside the working directory even when its target is outside
 the allowed paths. Review symlinks before granting access to a directory; the
 runner is not a filesystem sandbox.
 
-The user's home directory and its ancestors are rejected as working directories.
-Symlinked working directories are checked by their physical location. Commas in
-working or scratch paths are rejected rather than interpreted as permission-list
-separators.
+The policy's home directory and its ancestors are rejected as working
+directories. Symlinked working directories are checked by their physical
+location. Commas in working or scratch paths are rejected rather than
+interpreted as permission-list separators.
 
 See the [workspace README](../../README.md) for installation and development.
