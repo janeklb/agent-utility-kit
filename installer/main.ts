@@ -11,7 +11,7 @@ import {
 
 const source = fileURLToPath(new URL("../", import.meta.url));
 const usage =
-  "Usage: deno task install [--allow-run-secure-js-root PATH ...]\nAdditional roots initialize a new run-secure-js policy; existing policy is preserved.";
+  "Usage: deno task install [--allow-run-secure-js-root PATH ...]\nRoot flags replace the run-secure-js policy with home descendants plus those roots. Without flags, existing policy is preserved.";
 
 async function install(args: string[]) {
   if (args.includes("--help")) {
@@ -44,10 +44,6 @@ async function install(args: string[]) {
     assert(
       existingPolicy.isFile && !existingPolicy.isSymlink,
       `Policy must be a regular file: ${policy}`,
-    );
-    assert(
-      roots.length === 0,
-      `Policy already exists; edit ${policy} to change allowed roots.`,
     );
   }
   const existingData = await lstatIfExists(data);
@@ -143,7 +139,7 @@ async function install(args: string[]) {
       await Deno.writeTextFile(temp, text);
       await Deno.chmod(temp, 0o755);
     }
-    if (!existingPolicy) {
+    if (!existingPolicy || roots.length > 0) {
       await Deno.mkdir(dirname(policy), { recursive: true, mode: 0o700 });
       const allowed = [
         ...new Set([
@@ -151,11 +147,13 @@ async function install(args: string[]) {
           ...roots.length ? roots : [await Deno.realPath(source)],
         ]),
       ];
-      await Deno.writeTextFile(
-        policy,
-        renderPolicy(home, allowed),
-        { createNew: true, mode: 0o600 },
-      );
+      const temp = await Deno.makeTempFile({
+        dir: dirname(policy),
+        prefix: ".ai-toolkit-policy-",
+      });
+      pending.push({ temp, path: policy });
+      await Deno.writeTextFile(temp, renderPolicy(home, allowed));
+      await Deno.chmod(temp, 0o600);
     }
     if (existingData) {
       previous = `${data}.previous-${crypto.randomUUID()}`;

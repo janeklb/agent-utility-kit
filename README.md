@@ -12,23 +12,24 @@ mise install
 mise exec -- deno task install
 ```
 
-To allow `run-secure-js` in a different checkout root on first installation:
+To configure `run-secure-js` checkout roots on installation or reinstall:
 
 ```sh
 mise exec -- deno task install --allow-run-secure-js-root /path/to/checkouts
 ```
 
-Repeat `--allow-run-secure-js-root` for multiple roots. Without it, the initial
-policy allows home descendants and this checkout. On reinstall, omit the flag;
-existing policy is preserved. Edit `~/.config/ai-toolkit/run-secure-js.sh` to
-change allowed roots afterward.
+Repeat `--allow-run-secure-js-root` for multiple roots. Explicit flags
+regenerate `~/.config/ai-toolkit/run-secure-js.sh`, replacing previous roots and
+manual customizations with home descendants plus exactly the supplied roots.
+Without flags, an existing policy is preserved unchanged; a new policy allows
+home descendants and this checkout.
 
 The installer creates:
 
 - `~/.local/bin/`: command launchers bound to the selected Deno executable.
 - `~/.local/share/ai-toolkit/`: installed source files and cached dependencies.
-- `~/.config/ai-toolkit/`: machine-local security settings, created on first
-  install and preserved afterward.
+- `~/.config/ai-toolkit/`: machine-local security settings, preserved on
+  reinstall unless root flags explicitly request a policy replacement.
 
 Ensure `~/.local/bin` is on your shell or agent's `PATH`, before any legacy
 command directories. Installed commands use their own configuration and cache,
@@ -45,7 +46,7 @@ does not inspect or modify legacy commands in `~/bin` or OpenCode's scripts
 directory. OpenCode permissions and agent instructions are managed separately;
 installation does not enable automatic approval.
 
-For `run-secure-js`'s initial allowed roots and policy configuration, see its
+For `run-secure-js`'s allowed roots and policy configuration, see its
 [setup notes](packages/run-secure-js/README.md#safety-and-local-setup).
 
 ## Development

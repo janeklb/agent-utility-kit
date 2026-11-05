@@ -22,17 +22,19 @@ The installed launcher binds to the Deno executable selected by
 one from the caller's `PATH` or project configuration.
 
 Machine-specific policy lives in `~/.config/ai-toolkit/run-secure-js.sh`. First
-installation permits the user's home descendants and this checkout. To approve
-other roots instead of the checkout on first installation:
+installation without root flags permits the user's home descendants and this
+checkout. To configure other roots on installation or reinstall:
 
 ```sh
 mise exec -- deno task install --allow-run-secure-js-root /path/to/checkouts
 ```
 
-`--allow-run-secure-js-root` can be repeated. Existing policy is never
-overwritten; edit its `allowed_roots` array to change the approved locations
-after installation. Paths are checked by their physical location, so each
-configured root must exist.
+`--allow-run-secure-js-root` can be repeated. Explicit flags regenerate the
+policy with home descendants plus exactly those roots, replacing previous roots
+and manual customizations. Reinstalling without root flags preserves an existing
+policy unchanged, including edits to its `allowed_roots` array. Paths are
+checked by their physical location, so each configured root must exist;
+duplicate roots are included only once.
 
 This is **trusted shell configuration**, loaded from a fixed installation-time
 path. Keep it private and user-owned; do not source project-supplied policy.

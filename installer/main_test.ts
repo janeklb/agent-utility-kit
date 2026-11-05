@@ -6,6 +6,7 @@ import {
   assertRejects,
 } from "@std/assert";
 import { join } from "node:path";
+import { renderPolicy } from "./scripts.ts";
 import { withInstaller } from "./test_helpers.ts";
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -35,14 +36,6 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
       JSON.parse(await Deno.readTextFile(join(data, "installation.json"))).deno,
       await Deno.realPath(relocated),
     );
-    const explicitRoots = await install([
-      "--allow-run-secure-js-root",
-      checkout,
-    ]);
-    assertEquals(explicitRoots.code, 1);
-    assertMatch(text(explicitRoots.stderr), /Policy already exists/);
-    assertEquals(await Deno.readTextFile(policy), preserved);
-
     const commandBefore = await Deno.readTextFile(join(bin, "oc-perms"));
     const stateBefore = await Deno.readTextFile(
       join(data, "installation.json"),
@@ -51,7 +44,7 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
       join(checkout, "packages/oc-perms/cli.ts"),
       "invalid TypeScript source!",
     );
-    const failedUpdate = await install();
+    const failedUpdate = await install(["--allow-run-secure-js-root", home]);
     assertEquals(failedUpdate.code, 1);
     assertMatch(text(failedUpdate.stderr), /Could not prepare dependencies/);
     assertEquals(await Deno.readTextFile(join(bin, "oc-perms")), commandBefore);
@@ -117,6 +110,54 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
       text(missing.stderr),
       /runtime is missing; rerun mise exec -- deno task install/,
     );
+  }));
+
+Deno.test("explicit roots replace policy while flagless reinstalls preserve it", () =>
+  withInstaller(async ({ home, policy, install }) => {
+    const physicalHome = await Deno.realPath(home);
+    const oldRoot = join(home, "..", "old root");
+    const firstRoot = join(home, "..", "first ' root");
+    const secondRoot = join(home, "..", "second root");
+    for (const root of [oldRoot, firstRoot, secondRoot]) {
+      await Deno.mkdir(root);
+    }
+    const alias = join(home, "root link");
+    await Deno.symlink(firstRoot, alias);
+    const initial = await install(["--allow-run-secure-js-root", oldRoot]);
+    assertEquals(initial.code, 0, text(initial.stderr));
+    const initialPolicy = renderPolicy(physicalHome, [
+      physicalHome,
+      await Deno.realPath(oldRoot),
+    ]);
+    assertEquals(await Deno.readTextFile(policy), initialPolicy);
+
+    const customized = initialPolicy + "# keep this customization\n";
+    await Deno.writeTextFile(policy, customized);
+    const preserved = await install();
+    assertEquals(preserved.code, 0, text(preserved.stderr));
+    assertEquals(await Deno.readTextFile(policy), customized);
+
+    const args = [
+      "--allow-run-secure-js-root",
+      alias,
+      "--allow-run-secure-js-root",
+      secondRoot,
+      "--allow-run-secure-js-root",
+      firstRoot,
+    ];
+    const updated = await install(args);
+    assertEquals(updated.code, 0, text(updated.stderr));
+    const expected = renderPolicy(physicalHome, [
+      physicalHome,
+      await Deno.realPath(firstRoot),
+      await Deno.realPath(secondRoot),
+    ]);
+    assertEquals(await Deno.readTextFile(policy), expected);
+    assertEquals((await Deno.stat(policy)).mode! & 0o777, 0o600);
+
+    const repeated = await install(args);
+    assertEquals(repeated.code, 0, text(repeated.stderr));
+    assertEquals(await Deno.readTextFile(policy), expected);
   }));
 
 Deno.test("installed oc-perms finds its default config using homedir", () =>

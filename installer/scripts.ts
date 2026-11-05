@@ -45,7 +45,7 @@ exec "$deno_binary" run --no-prompt --no-code-cache ${flags} ${
 }
 
 export function renderPolicy(home: string, allowedRoots: string[]) {
-  return `# Trusted shell policy, loaded only by the installed run-secure-js launcher.\n# Reinstallation preserves this file. Keep it user-owned and private.\nhome_directory=${
+  return `# Trusted shell policy, loaded only by the installed run-secure-js launcher.\n# Reinstallation preserves this file unless explicit root flags are supplied.\n# Keep it user-owned and private.\nhome_directory=${
     quote(home)
   }\nallowed_roots=(\n${
     allowedRoots.map((root) => `  ${quote(root)}`).join("\n")
