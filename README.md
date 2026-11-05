@@ -12,6 +12,17 @@ mise install
 mise exec -- deno task install
 ```
 
+To allow `run-secure-js` in a different checkout root on first installation:
+
+```sh
+mise exec -- deno task install --allow-run-secure-js-root /path/to/checkouts
+```
+
+Repeat `--allow-run-secure-js-root` for multiple roots. Without it, the initial
+policy allows home descendants and this checkout. On reinstall, omit the flag;
+existing policy is preserved. Edit `~/.config/ai-toolkit/run-secure-js.sh` to
+change allowed roots afterward.
+
 The installer creates:
 
 - `~/.local/bin/`: command launchers bound to the selected Deno executable.
