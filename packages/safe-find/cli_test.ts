@@ -1,27 +1,28 @@
 import { assertEquals, assertMatch, assertRejects } from "@std/assert";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { withInstaller } from "../../installer/test_helpers.ts";
 
-Deno.test("launcher via symlink: help, literal paths, real find, rejection and exit status", async () => {
-  const scratch = await Deno.makeTempDir({ prefix: "safe-find-test-" });
-  try {
-    const launcher = join(scratch, "safe-find");
-    await Deno.symlink(
-      fileURLToPath(new URL("./safe-find", import.meta.url)),
-      launcher,
-    );
+Deno.test("installed safe-find: help, literal paths, real find, rejection and exit status", () =>
+  withInstaller(async ({ home, bin, checkout, install }) => {
+    const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+    const installed = await install();
+    assertEquals(installed.code, 0, text(installed.stderr));
+    await Deno.remove(checkout, { recursive: true });
+    const scratch = join(home, "project");
+    await Deno.mkdir(scratch);
+    const launcher = join(bin, "safe-find");
     await Deno.writeTextFile(join(scratch, "file with spaces.ts"), "");
     await Deno.writeTextFile(join(scratch, "-exec"), "");
     const run = (...args: string[]) =>
       new Deno.Command("/bin/sh", {
         args: [launcher, ...args],
         cwd: scratch,
-        env: { PATH: `${dirname(Deno.execPath())}:/usr/bin:/bin` },
+        clearEnv: true,
+        env: { HOME: home, PATH: "/usr/bin:/bin" },
         stdin: "null",
         stdout: "piped",
         stderr: "piped",
       }).output();
-    const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
     const help = await run("--help");
     assertEquals(help.code, 0, text(help.stderr));
     assertMatch(text(help.stdout), /Usage: safe-find/);
@@ -40,7 +41,4 @@ Deno.test("launcher via symlink: help, literal paths, real find, rejection and e
     );
     const missing = await run("./nonexistent");
     assertEquals(missing.code, 1);
-  } finally {
-    await Deno.remove(scratch, { recursive: true });
-  }
-});
+  }));

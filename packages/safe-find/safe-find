@@ -1,5 +1,0 @@
-#!/bin/sh
-set -eu
-directory="$(dirname -- "$(realpath -- "$0")")"
-exec deno run --no-config --no-lock --no-npm --no-prompt \
-  --allow-run=/usr/bin/find "$directory/cli.ts" "$@"

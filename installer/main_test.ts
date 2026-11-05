@@ -10,39 +10,11 @@ import { withInstaller } from "./test_helpers.ts";
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
-Deno.test("installation preserves legacy commands and settings, works offline and refreshes runtime", () =>
+Deno.test("installation preserves settings, works offline and refreshes runtime", () =>
   withInstaller(async ({ home, bin, data, policy, checkout, install }) => {
-    const oldBin = join(home, "bin");
-    await Deno.mkdir(oldBin);
-    await Deno.symlink(
-      join(checkout, "packages/safe-find/safe-find"),
-      join(oldBin, "safe-find"),
-    );
-    const scripts = join(home, ".config/opencode/scripts");
-    await Deno.mkdir(scripts, { recursive: true });
-    const legacyLauncher = `#!/bin/bash -p\nexec ${
-      join(checkout, "packages/run-secure-js/run-secure-js")
-    } "$@"\n`;
-    await Deno.writeTextFile(
-      join(scripts, "run-secure-js"),
-      legacyLauncher,
-      { mode: 0o755 },
-    );
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
     assertEquals((await Deno.lstat(join(bin, "oc-perms"))).isSymlink, false);
-    assertEquals(
-      (await Deno.lstat(join(oldBin, "safe-find"))).isSymlink,
-      true,
-    );
-    assertEquals(
-      await Deno.readLink(join(oldBin, "safe-find")),
-      join(checkout, "packages/safe-find/safe-find"),
-    );
-    assertEquals(
-      await Deno.readTextFile(join(scripts, "run-secure-js")),
-      legacyLauncher,
-    );
     assertEquals((await Deno.stat(policy)).mode! & 0o777, 0o600);
     const initialPolicy = await Deno.readTextFile(policy);
     assert(
