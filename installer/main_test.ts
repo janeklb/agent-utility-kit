@@ -13,6 +13,10 @@ const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 Deno.test("installation preserves settings, works offline and refreshes runtime", () =>
   withInstaller(async ({ home, bin, data, policy, checkout, install }) => {
+    const skill = join(home, ".agents/skills/run-secure-js/SKILL.md");
+    const originalSkill = await Deno.readTextFile(
+      join(checkout, "skills/run-secure-js/SKILL.md"),
+    );
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
     assertEquals((await Deno.lstat(join(bin, "oc-perms"))).isSymlink, false);
@@ -41,6 +45,10 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
       join(data, "installation.json"),
     );
     await Deno.writeTextFile(
+      join(checkout, "skills/run-secure-js/SKILL.md"),
+      "skill update that must not be installed after dependency failure\n",
+    );
+    await Deno.writeTextFile(
       join(checkout, "packages/oc-perms/cli.ts"),
       "invalid TypeScript source!",
     );
@@ -53,6 +61,7 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
       stateBefore,
     );
     assertEquals(await Deno.readTextFile(policy), preserved);
+    assertEquals(await Deno.readTextFile(skill), originalSkill);
 
     const project = join(home, "project");
     await Deno.mkdir(project);
@@ -63,6 +72,7 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
     const config = join(project, "config.jsonc");
     await Deno.writeTextFile(config, '{"permissions":[]}\n');
     await Deno.remove(checkout, { recursive: true });
+    assertEquals(await Deno.readTextFile(skill), originalSkill);
     const run = (command: string, args: string[]) =>
       new Deno.Command("/bin/sh", {
         args: ["-c", 'exec "$@"', "installed-test", command, ...args],
@@ -112,8 +122,13 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
     );
   }));
 
-Deno.test("installation filters package files and removes obsolete payload files", () =>
-  withInstaller(async ({ data, checkout, install }) => {
+Deno.test("installation filters package files, refreshes the skill and removes obsolete files", () =>
+  withInstaller(async ({ home, data, checkout, install }) => {
+    const sourceSkill = join(checkout, "skills/run-secure-js");
+    const skill = join(home, ".agents/skills/run-secure-js");
+    const originalSkill = await Deno.readTextFile(
+      join(sourceSkill, "SKILL.md"),
+    );
     for (
       const [file, contents] of Object.entries({
         "packages/oc-perms/extra.ts": "export {};\n",
@@ -123,6 +138,7 @@ Deno.test("installation filters package files and removes obsolete payload files
         "packages/oc-perms/nested/helper_test.ts": "not needed at runtime\n",
         "packages/oc-perms/nested/deno.jsonc": "{}\n",
         "packages/oc-perms/nested/deno.lock": "{}\n",
+        "skills/run-secure-js/references/usage.md": "reference\n",
       })
     ) {
       const path = join(checkout, file);
@@ -163,15 +179,50 @@ Deno.test("installation filters package files and removes obsolete payload files
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
     await assertLayout();
+    assertEquals((await Deno.lstat(skill)).isSymlink, false);
+    assertEquals((await Deno.lstat(join(skill, "SKILL.md"))).isSymlink, false);
+    assertEquals(
+      await Deno.readTextFile(join(skill, "SKILL.md")),
+      originalSkill,
+    );
+    assertEquals(
+      await Deno.readTextFile(join(skill, "references/usage.md")),
+      "reference\n",
+    );
+    assertEquals(
+      await Deno.readTextFile(join(skill, ".ai-toolkit-managed")),
+      "ai-toolkit skill: run-secure-js\n",
+    );
 
     await Deno.writeTextFile(
       join(data, "packages/oc-perms/README.md"),
       "old docs",
     );
     await Deno.writeTextFile(join(data, "obsolete.txt"), "old payload");
+    await Deno.writeTextFile(
+      join(sourceSkill, "SKILL.md"),
+      originalSkill + "\nUpdated.\n",
+    );
+    await Deno.remove(join(sourceSkill, "references"), { recursive: true });
+    await Deno.writeTextFile(
+      join(skill, "obsolete.md"),
+      "old skill artifact\n",
+    );
     const updated = await install();
     assertEquals(updated.code, 0, text(updated.stderr));
     await assertLayout();
+    assertEquals(
+      await Deno.readTextFile(join(skill, "SKILL.md")),
+      originalSkill + "\nUpdated.\n",
+    );
+    await assertRejects(
+      () => Deno.lstat(join(skill, "references")),
+      Deno.errors.NotFound,
+    );
+    await assertRejects(
+      () => Deno.lstat(join(skill, "obsolete.md")),
+      Deno.errors.NotFound,
+    );
   }));
 
 Deno.test("installer rejects symlinked runtime files", () =>
@@ -293,8 +344,8 @@ Deno.test("installer reports guard failures without assertion internals", () =>
     await assertRejects(() => Deno.stat(data), Deno.errors.NotFound);
   }));
 
-Deno.test("installer refuses unrelated command and installation paths", () =>
-  withInstaller(async ({ bin, data, install }) => {
+Deno.test("installer refuses unrelated command, skill and installation paths", () =>
+  withInstaller(async ({ home, bin, data, install }) => {
     await Deno.mkdir(bin, { recursive: true });
     const command = join(bin, "safe-find");
     await Deno.writeTextFile(command, "user command\n");
@@ -306,6 +357,25 @@ Deno.test("installer refuses unrelated command and installation paths", () =>
     );
     assertEquals(await Deno.readTextFile(command), "user command\n");
     await Deno.remove(command);
+    const skill = join(home, ".agents/skills/run-secure-js");
+    await Deno.mkdir(skill, { recursive: true });
+    await Deno.writeTextFile(join(skill, "SKILL.md"), "user skill\n");
+    const skillConflict = await install();
+    assertEquals(skillConflict.code, 1);
+    assertMatch(
+      text(skillConflict.stderr),
+      /Refusing to overwrite unrelated skill:/,
+    );
+    assertEquals(
+      await Deno.readTextFile(join(skill, "SKILL.md")),
+      "user skill\n",
+    );
+    await assertRejects(() => Deno.lstat(data), Deno.errors.NotFound);
+    await assertRejects(
+      () => Deno.lstat(join(bin, "oc-perms")),
+      Deno.errors.NotFound,
+    );
+    await Deno.remove(skill, { recursive: true });
     await Deno.mkdir(data, { recursive: true });
     await Deno.writeTextFile(join(data, "unrelated"), "keep");
     const directory = await install();

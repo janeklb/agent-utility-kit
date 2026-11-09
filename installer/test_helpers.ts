@@ -38,6 +38,7 @@ export async function withInstaller(test: (fixture: Fixture) => Promise<void>) {
     }
     await copyTree(join(root, "installer"), join(checkout, "installer"));
     await copyTree(join(root, "packages"), join(checkout, "packages"));
+    await copyTree(join(root, "skills"), join(checkout, "skills"));
     await test({
       home,
       bin: join(home, ".local/bin"),

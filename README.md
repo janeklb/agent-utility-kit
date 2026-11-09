@@ -30,6 +30,8 @@ The installer creates:
 - `~/.local/share/ai-toolkit/`: installed source files and cached dependencies.
 - `~/.config/ai-toolkit/`: machine-local security settings, preserved on
   reinstall unless root flags explicitly request a policy replacement.
+- `~/.agents/skills/run-secure-js/`: a standalone copy of the runner's agent
+  skill, refreshed on reinstall without depending on this checkout.
 
 The installer copies the root Deno configuration and lockfile. Within packages,
 it recursively copies non-test TypeScript (`.ts`, excluding `_test.ts`), shell
@@ -47,9 +49,12 @@ runtime after changing the mise version. Keep that runtime installed; if it is
 removed, commands fail with a reinstall instruction rather than falling back to
 another Deno.
 
-Installation refuses unrelated command files and installation directories. It
-does not inspect or modify legacy commands in `~/bin` or OpenCode's scripts
-directory. OpenCode permissions and agent instructions are managed separately;
+Installation refuses unrelated command files, installation directories, and
+existing skill paths (including symlinks) not managed by the installer. Managed
+skill copies carry a `.ai-toolkit-managed` marker; reinstalling replaces the
+whole copy, including local edits, and removes obsolete skill files. It does not
+inspect or modify legacy commands in `~/bin` or OpenCode's scripts directory.
+OpenCode permissions and global instructions are managed separately;
 installation does not enable automatic approval.
 
 For `run-secure-js`'s allowed roots and policy configuration, see its

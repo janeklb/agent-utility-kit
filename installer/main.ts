@@ -1,7 +1,14 @@
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert } from "@std/assert";
-import { copyRuntimeFiles, lstatIfExists } from "./fs.ts";
+import {
+  checkSkillDestination,
+  copyRuntimeFiles,
+  copySkillFiles,
+  lstatIfExists,
+  skillMarker,
+  skillMarkerText,
+} from "./fs.ts";
 import {
   commands,
   launcherMarker,
@@ -39,6 +46,8 @@ async function install(args: string[]) {
   const bin = join(home, ".local/bin");
   const data = join(home, ".local/share/ai-toolkit");
   const policy = join(home, ".config/ai-toolkit/run-secure-js.sh");
+  const skill = join(home, ".agents/skills/run-secure-js");
+  const existingSkill = await checkSkillDestination(skill);
   const existingPolicy = await lstatIfExists(policy);
   if (existingPolicy) {
     assert(
@@ -87,6 +96,7 @@ async function install(args: string[]) {
   });
   const pending: { temp: string; path: string }[] = [];
   let previous: string | undefined;
+  let skillStage: string | undefined;
   try {
     for (const file of ["deno.json", "deno.lock"]) {
       await Deno.copyFile(join(source, file), join(stage, file));
@@ -129,6 +139,14 @@ async function install(args: string[]) {
         "\n",
     );
 
+    await Deno.mkdir(dirname(skill), { recursive: true });
+    skillStage = await Deno.makeTempDir({
+      dir: dirname(skill),
+      prefix: ".ai-toolkit-skill-",
+    });
+    await copySkillFiles(join(source, "skills/run-secure-js"), skillStage);
+    await Deno.writeTextFile(join(skillStage, skillMarker), skillMarkerText);
+
     for (const [path, text] of destinations) {
       await Deno.mkdir(dirname(path), { recursive: true });
       const temp = await Deno.makeTempFile({
@@ -166,16 +184,21 @@ async function install(args: string[]) {
       previous = undefined;
       throw error;
     }
+    if (existingSkill) await Deno.remove(skill, { recursive: true });
+    await Deno.rename(skillStage, skill);
     for (const { temp, path } of pending) await Deno.rename(temp, path);
     if (previous) await Deno.remove(previous, { recursive: true });
     console.log(
       `Installed ${
         commands.join(", ")
-      } in ${bin}\nDeno: ${deno}\nPolicy: ${policy}\nEnsure ${bin} is on PATH. Reinstall to update code or runtime paths.`,
+      } in ${bin}\nDeno: ${deno}\nPolicy: ${policy}\nSkill: ${skill}\nEnsure ${bin} is on PATH. Reinstall to update code or runtime paths.`,
     );
   } finally {
     if (await lstatIfExists(stage)) {
       await Deno.remove(stage, { recursive: true });
+    }
+    if (skillStage && await lstatIfExists(skillStage)) {
+      await Deno.remove(skillStage, { recursive: true });
     }
     for (const { temp } of pending) {
       if (await lstatIfExists(temp)) await Deno.remove(temp);
