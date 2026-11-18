@@ -23,7 +23,8 @@
   },
   "workspace": {
     "dependencies": [
-      "jsr:@std/assert@^1.0.19"
+      "jsr:@std/assert@^1.0.19",
+      "npm:jsonc-parser@3.3.1"
     ],
     "members": {
       "packages/oc-perms": {

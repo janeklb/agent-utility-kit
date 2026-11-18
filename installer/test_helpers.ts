@@ -33,7 +33,7 @@ export async function withInstaller(test: (fixture: Fixture) => Promise<void>) {
     const checkout = join(scratch, "checkout");
     await Deno.mkdir(home);
     await Deno.mkdir(checkout);
-    for (const file of ["deno.json", "deno.lock"]) {
+    for (const file of ["deno.json", "deno.lock", "instructions.md"]) {
       await Deno.copyFile(join(root, file), join(checkout, file));
     }
     await copyTree(join(root, "installer"), join(checkout, "installer"));
@@ -63,7 +63,7 @@ export async function withInstaller(test: (fixture: Fixture) => Promise<void>) {
             "--no-prompt",
             "--allow-read",
             "--allow-write",
-            "--allow-env=HOME",
+            "--allow-env=HOME,XDG_CONFIG_HOME",
             `--allow-run=${runtime}`,
             join(checkout, "installer/main.ts"),
             ...args,

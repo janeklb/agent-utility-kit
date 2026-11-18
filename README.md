@@ -28,6 +28,8 @@ The installer creates:
 
 - `~/.local/bin/`: command launchers bound to the selected Deno executable.
 - `~/.local/share/ai-toolkit/`: installed source files and cached dependencies.
+  Includes a managed copy of [`instructions.md`](instructions.md) containing
+  short agent guidance, refreshed on reinstall.
 - `~/.config/ai-toolkit/`: machine-local security settings, preserved on
   reinstall unless root flags explicitly request a policy replacement.
 - `~/.agents/skills/run-secure-js/`: a standalone copy of the runner's agent
@@ -54,8 +56,19 @@ existing skill paths (including symlinks) not managed by the installer. Managed
 skill copies carry a `.ai-toolkit-managed` marker; reinstalling replaces the
 whole copy, including local edits, and removes obsolete skill files. It does not
 inspect or modify legacy commands in `~/bin` or OpenCode's scripts directory.
-OpenCode permissions and global instructions are managed separately;
-installation does not enable automatic approval.
+After installation, an optional prompt offers to register the managed
+instructions file in the global OpenCode config's `instructions` array. It uses
+`$XDG_CONFIG_HOME/opencode` (default `~/.config/opencode`), preferring an
+existing `opencode.jsonc`, otherwise `opencode.json`, or creating
+`opencode.jsonc`. Existing settings and comments are preserved, and edits to
+existing configs get a backup. Already-registered paths are skipped. Declining
+or running without an interactive terminal leaves the config untouched and
+prints manual setup guidance. Personal instruction files are never edited. Keep
+toolkit guidance short in `instructions.md`; longer workflows belong in skills.
+
+Installation does not install `yamllint` or `actionlint`, change OpenCode
+permissions, or enable automatic approval. Install those tools separately when
+needed (for example, `brew install yamllint actionlint`).
 
 For `run-secure-js`'s allowed roots and policy configuration, see its
 [setup notes](packages/run-secure-js/README.md#safety-and-local-setup).

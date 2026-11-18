@@ -19,6 +19,11 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
     );
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
+    assertMatch(text(installed.stdout), /OpenCode config unchanged/);
+    await assertRejects(
+      () => Deno.lstat(join(home, ".config/opencode/opencode.jsonc")),
+      Deno.errors.NotFound,
+    );
     assertEquals((await Deno.lstat(join(bin, "oc-perms"))).isSymlink, false);
     assertEquals((await Deno.stat(policy)).mode! & 0o777, 0o600);
     const initialPolicy = await Deno.readTextFile(policy);
@@ -129,6 +134,9 @@ Deno.test("installation filters package files, refreshes the skill and removes o
     const originalSkill = await Deno.readTextFile(
       join(sourceSkill, "SKILL.md"),
     );
+    const sourceInstructions = join(checkout, "instructions.md");
+    const installedInstructions = join(data, "instructions.md");
+    const originalInstructions = await Deno.readTextFile(sourceInstructions);
     for (
       const [file, contents] of Object.entries({
         "packages/oc-perms/extra.ts": "export {};\n",
@@ -153,6 +161,7 @@ Deno.test("installation filters package files, refreshes the skill and removes o
             "deno.json",
             "deno.lock",
             "installation.json",
+            "instructions.md",
             "packages",
           ],
           packages: ["oc-perms", "run-secure-js", "safe-find"],
@@ -179,6 +188,10 @@ Deno.test("installation filters package files, refreshes the skill and removes o
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
     await assertLayout();
+    assertEquals(
+      await Deno.readTextFile(installedInstructions),
+      originalInstructions,
+    );
     assertEquals((await Deno.lstat(skill)).isSymlink, false);
     assertEquals((await Deno.lstat(join(skill, "SKILL.md"))).isSymlink, false);
     assertEquals(
@@ -203,6 +216,10 @@ Deno.test("installation filters package files, refreshes the skill and removes o
       join(sourceSkill, "SKILL.md"),
       originalSkill + "\nUpdated.\n",
     );
+    await Deno.writeTextFile(
+      sourceInstructions,
+      originalInstructions + "\nUpdated.\n",
+    );
     await Deno.remove(join(sourceSkill, "references"), { recursive: true });
     await Deno.writeTextFile(
       join(skill, "obsolete.md"),
@@ -211,6 +228,10 @@ Deno.test("installation filters package files, refreshes the skill and removes o
     const updated = await install();
     assertEquals(updated.code, 0, text(updated.stderr));
     await assertLayout();
+    assertEquals(
+      await Deno.readTextFile(installedInstructions),
+      originalInstructions + "\nUpdated.\n",
+    );
     assertEquals(
       await Deno.readTextFile(join(skill, "SKILL.md")),
       originalSkill + "\nUpdated.\n",

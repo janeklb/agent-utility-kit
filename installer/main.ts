@@ -1,6 +1,7 @@
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert } from "@std/assert";
+import { registerInstructions } from "./opencode.ts";
 import {
   checkSkillDestination,
   copyRuntimeFiles,
@@ -98,7 +99,7 @@ async function install(args: string[]) {
   let previous: string | undefined;
   let skillStage: string | undefined;
   try {
-    for (const file of ["deno.json", "deno.lock"]) {
+    for (const file of ["deno.json", "deno.lock", "instructions.md"]) {
       await Deno.copyFile(join(source, file), join(stage, file));
     }
     await copyRuntimeFiles(join(source, "packages"), join(stage, "packages"));
@@ -191,7 +192,9 @@ async function install(args: string[]) {
     console.log(
       `Installed ${
         commands.join(", ")
-      } in ${bin}\nDeno: ${deno}\nPolicy: ${policy}\nSkill: ${skill}\nEnsure ${bin} is on PATH. Reinstall to update code or runtime paths.`,
+      } in ${bin}\nDeno: ${deno}\nPolicy: ${policy}\nSkill: ${skill}\nInstructions: ${
+        join(data, "instructions.md")
+      }\nEnsure ${bin} is on PATH. Reinstall to update code or runtime paths.`,
     );
   } finally {
     if (await lstatIfExists(stage)) {
@@ -203,6 +206,21 @@ async function install(args: string[]) {
     for (const { temp } of pending) {
       if (await lstatIfExists(temp)) await Deno.remove(temp);
     }
+  }
+  try {
+    await registerInstructions(
+      home,
+      Deno.env.get("XDG_CONFIG_HOME") || join(home, ".config"),
+      join(data, "instructions.md"),
+    );
+  } catch (error) {
+    console.warn(
+      `Toolkit installed, but OpenCode config was not updated: ${
+        error instanceof Error ? error.message : String(error)
+      }\nAdd ${
+        JSON.stringify(join(data, "instructions.md"))
+      } to your OpenCode "instructions" array manually.`,
+    );
   }
 }
 
