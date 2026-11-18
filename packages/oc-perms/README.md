@@ -32,3 +32,25 @@ since the preview cause the operation to abort; this is not a lock against
 hostile concurrent filesystem mutation.
 
 See the [workspace README](../../README.md) for installation and development.
+
+## Search existing shell permissions
+
+```sh
+oc-perms-check 'yq'
+oc-perms-check --config /path/to/opencode.jsonc 'yq'
+```
+
+The read-only checker searches the same global config as `oc-perms`. It prints
+shell-compatible rules whose resource contains the literal search term as a
+whole word, one JSON object per line, in configuration order. Matching is
+case-sensitive; letters, digits, and underscores form words. For example, `yq`
+matches `yq *`, `/usr/bin/yq *`, and `mise exec -- yq *`, but not `bayqua *`,
+`yq2 *`, or `yq_tool *`. Search terms are not regular expressions or globs.
+
+Action wildcards such as `*` are included when their resource contains the
+search term. A generic resource like `*` is not a textual match for `yq`. This
+command lists configured patterns, not effective permissions: it does not
+resolve rule precedence or inspect project/agent rules and policies. No matches
+prints `No matching shell permissions.` and exits successfully. Invalid
+arguments or unreadable/invalid configs exit with status 1. No config files or
+backups are written.

@@ -64,6 +64,17 @@ function matchesShell(action: string) {
   ).test("shell");
 }
 
+export function findShellPermissions(source: string, query: string) {
+  if (!query.trim() || /[\r\n\0]/.test(query)) {
+    throw new Error("Pass one nonempty, single-line search term.");
+  }
+  const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const word = new RegExp(`(^|\\W)${literal}(?=\\W|$)`);
+  return document(source).rules.filter((rule) =>
+    matchesShell(rule.action) && word.test(rule.resource)
+  );
+}
+
 export function addPermission(
   source: string,
   effect: string | undefined,

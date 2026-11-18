@@ -82,7 +82,8 @@ installations.
 - [safe-find](packages/safe-find/README.md): read-only argument filter for
   `find`.
 - [oc-perms](packages/oc-perms/README.md): formatting-preserving OpenCode
-  permission editor.
+  permission editor, plus `oc-perms-check` for whole-word searches of existing
+  shell permissions.
 - [run-secure-js](packages/run-secure-js/README.md): restricted JavaScript and
   TypeScript runner with retained, session-shared scratch in OpenCode and
   per-invocation scratch for standalone use.

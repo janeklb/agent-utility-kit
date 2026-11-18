@@ -1,14 +1,48 @@
 import { join } from "node:path";
 
-export const commands = ["oc-perms", "safe-find", "run-secure-js"] as const;
+export const commands = [
+  "oc-perms",
+  "oc-perms-check",
+  "safe-find",
+  "run-secure-js",
+] as const;
+type Command = typeof commands[number];
 export const launcherMarker = "# ai-toolkit managed launcher";
 
 function quote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
+function buildFlags(name: Exclude<Command, "run-secure-js">, data: string) {
+  if (name === "safe-find") {
+    return [
+      "--no-config",
+      "--no-lock",
+      "--no-npm",
+      "--allow-run=/usr/bin/find",
+    ];
+  }
+
+  const flags = [
+    "--config",
+    join(data, "deno.json"),
+    "--lock",
+    join(data, "deno.lock"),
+    "--frozen",
+    "--cached-only",
+    "--node-modules-dir=none",
+    "--allow-read",
+    "--allow-env=HOME,XDG_CONFIG_HOME",
+    "--allow-sys=homedir",
+  ];
+  if (name === "oc-perms") {
+    flags.push("--allow-write", "--allow-run=/usr/bin/diff");
+  }
+  return flags;
+}
+
 export function renderLauncher(
-  name: typeof commands[number],
+  name: Command,
   deno: string,
   data: string,
   policy: string,
@@ -31,15 +65,14 @@ source ${quote(policy)}
 source ${quote(join(data, "packages/run-secure-js/runner.sh"))}
 `;
   }
-  const flags = name === "oc-perms"
-    ? `--config ${quote(join(data, "deno.json"))} --lock ${
-      quote(join(data, "deno.lock"))
-    } --frozen --cached-only --node-modules-dir=none --allow-read --allow-write --allow-env=HOME,XDG_CONFIG_HOME --allow-sys=homedir --allow-run=/usr/bin/diff`
-    : "--no-config --no-lock --no-npm --allow-run=/usr/bin/find";
+  const flags = buildFlags(name, data).map(quote).join(" ");
+  const entrypoint = name === "oc-perms-check"
+    ? join(data, "packages/oc-perms/check-cli.ts")
+    : join(data, "packages", name, "cli.ts");
   return `${header}export DENO_DIR=${quote(join(data, "cache"))}
 export DENO_NO_UPDATE_CHECK=1
 exec "$deno_binary" run --no-prompt --no-code-cache ${flags} ${
-    quote(join(data, "packages", name, "cli.ts"))
+    quote(entrypoint)
   } "$@"
 `;
 }

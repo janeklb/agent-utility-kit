@@ -10,10 +10,10 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { Buffer } from "node:buffer";
 import process from "node:process";
-import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { addPermission } from "./edit.ts";
+import { defaultConfigPath } from "./config.ts";
 
 export const usage =
   `Usage: oc-perms [--dry-run | --yes] [--config PATH] <ask|allow|deny> 'shell pattern'
@@ -165,12 +165,7 @@ export async function main(
     console.log(usage);
     return;
   }
-  const config = options.config ??
-    join(
-      process.env.XDG_CONFIG_HOME || join(homedir(), ".config"),
-      "opencode",
-      "opencode.jsonc",
-    );
+  const config = options.config ?? defaultConfigPath();
   const prepared = await prepareCandidate(
     config,
     options.effect,

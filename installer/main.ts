@@ -112,6 +112,7 @@ async function install(args: string[]) {
         "--frozen",
         "--node-modules-dir=none",
         join(stage, "packages/oc-perms/cli.ts"),
+        join(stage, "packages/oc-perms/check-cli.ts"),
         join(stage, "packages/safe-find/cli.ts"),
       ],
       clearEnv: true,
