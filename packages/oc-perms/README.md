@@ -77,5 +77,10 @@ removed entries and unrelated configuration are preserved; comments inside a
 removed object are removed with it. Cleanup only examines the top-level global
 permissions array, not project/agent configuration or policies.
 
-The normal diff, confirmation, backup, file-mode preservation, and concurrent
-change checks apply. An already-clean config is not rewritten or backed up.
+Before the diff and confirmation, cleanup lists every rule to remove, labels it
+duplicate or redundant, and shows the later rule that covers it. Array indexes
+refer to the original config and start at zero. This summary also appears with
+`--dry-run` and `--yes`.
+
+The normal backup, file-mode preservation, and concurrent change checks apply.
+An already-clean config is not rewritten or backed up.

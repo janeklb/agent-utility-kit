@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertThrows } from "@std/assert";
 import { parse } from "jsonc-parser";
 import { cleanupPermissions } from "./edit.ts";
 
@@ -19,6 +19,31 @@ Deno.test("cleanup keeps the last duplicate and removes fully shadowed effects",
     ],
   });
   assertEquals(parse(cleanupPermissions(source).text).permissions, [last]);
+});
+
+Deno.test("cleanup reports each removed rule and its later covering rule in original order", () => {
+  const rule = shell("git status *");
+  const deny = shell("yq *", "deny");
+  const later = shell("yq *");
+  const result = cleanupPermissions(JSON.stringify({
+    permissions: [rule, deny, rule, later],
+  }));
+  assertEquals(result.findings, [
+    `permissions[0] (duplicate): ${
+      JSON.stringify(rule)
+    }\n  Covered by later permissions[2]: ${JSON.stringify(rule)}`,
+    `permissions[1] (redundant): ${
+      JSON.stringify(deny)
+    }\n  Covered by later permissions[3]: ${JSON.stringify(later)}`,
+  ]);
+  const broader = cleanupPermissions(JSON.stringify({
+    permissions: [rule, shell("git *", "deny")],
+  }));
+  assertMatch(broader.findings[0], /permissions\[0\] \(redundant\)/);
+  assertMatch(
+    broader.findings[0],
+    /Covered by later permissions\[1\]:.*"resource":"git \*"/,
+  );
 });
 
 Deno.test("cleanup proves simple prefix coverage and leaves uncertain overlaps alone", () => {
@@ -133,6 +158,7 @@ Deno.test("cleanup leaves already clean configurations byte-for-byte unchanged",
       text: source,
       changed: false,
       warnings: [],
+      findings: [],
     });
   }
   for (const source of ["{", "{}", '{"permissions":[{}]}']) {

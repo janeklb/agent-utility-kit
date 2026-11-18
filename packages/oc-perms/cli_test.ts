@@ -99,6 +99,26 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
           for await (const chunk of child.stdout) {
             output += text(chunk);
             if (!answered && output.includes("Apply this ")) {
+              if (command === "cleanup") {
+                assertMatch(
+                  output,
+                  /Found 1 duplicate or redundant shell rule\(s\) to remove:/,
+                );
+                assertMatch(
+                  output,
+                  /permissions\[0\] \(duplicate\):.*gh run view/,
+                );
+                assertMatch(output, /Covered by later permissions\[1\]:/);
+                assert(
+                  output.indexOf("Found 1") < output.indexOf("--- "),
+                  output,
+                );
+                assert(
+                  output.indexOf("Covered by later") <
+                    output.indexOf("Apply this "),
+                  output,
+                );
+              }
               await writer.write(new TextEncoder().encode(`${answer}\n`));
               answered = true;
             }
@@ -173,11 +193,27 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
     const beforeCleanup = (await readdir(directory)).sort();
     const cleanupPreview = await run("--dry-run", "cleanup");
     assertEquals(cleanupPreview.code, 0, text(cleanupPreview.stderr));
+    assertMatch(
+      text(cleanupPreview.stdout),
+      /Found 1 duplicate or redundant shell rule\(s\) to remove:/,
+    );
+    assertMatch(
+      text(cleanupPreview.stdout),
+      /permissions\[0\] \(redundant\):.*"effect":"allow"/,
+    );
+    assertMatch(
+      text(cleanupPreview.stdout),
+      /Covered by later permissions\[1\]:.*"resource":"\*","effect":"deny"/,
+    );
     assertMatch(text(cleanupPreview.stdout), /-.*"effect":"allow"/);
     assertEquals(await readFile(config, "utf8"), overridden);
     assertEquals((await readdir(directory)).sort(), beforeCleanup);
     const cleaned = await run("--yes", "cleanup");
     assertEquals(cleaned.code, 0, text(cleaned.stderr));
+    assertMatch(
+      text(cleaned.stdout),
+      /Found 1 duplicate or redundant shell rule\(s\) to remove:/,
+    );
     assertMatch(text(cleaned.stdout), /Updated/);
     assertEquals(parse(await readFile(config, "utf8")).permissions, [
       { action: "shell", resource: "*", effect: "deny" },
@@ -197,5 +233,6 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
       text(alreadyClean.stdout),
       /No duplicate or redundant shell rules/,
     );
+    assertEquals(text(alreadyClean.stdout).includes("to remove:"), false);
     assertEquals((await readdir(directory)).sort(), afterCleanup);
   }));

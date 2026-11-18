@@ -93,7 +93,9 @@ function defaultConfigPath() {
 
 async function prepareCandidate(
   path: string,
-  transform: (source: string) => ReturnType<typeof addPermission>,
+  transform: (source: string) => ReturnType<
+    typeof addPermission | typeof cleanupPermissions
+  >,
 ) {
   path = resolve(path);
   const stat = await lstat(path);
@@ -215,6 +217,12 @@ export async function main(
     return;
   }
   try {
+    if ("findings" in prepared) {
+      console.log(
+        `Found ${prepared.findings.length} duplicate or redundant shell rule(s) to remove:`,
+      );
+      console.log(prepared.findings.join("\n"));
+    }
     if (prepared.warnings.length) {
       console.error(
         "Warning: appending a rule can override earlier rules with different effects where patterns overlap.",

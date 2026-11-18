@@ -98,16 +98,30 @@ export function cleanupPermissions(source: string) {
     )
   );
   const removed = new Set<number>();
+  const findings: string[] = [];
   for (const [i, rule] of rules.entries()) {
     if (rule.action !== "shell" || !plain[i]) continue;
-    if (
-      rules.some((later, j) =>
-        j > i && plain[j] && matchesShell(later.action) &&
-        coversShellResource(later.resource, rule.resource)
-      )
-    ) removed.add(i);
+    const coveredBy = rules.findLastIndex((later, j) =>
+      j > i && plain[j] && matchesShell(later.action) &&
+      coversShellResource(later.resource, rule.resource)
+    );
+    if (coveredBy === -1) continue;
+    const later = rules[coveredBy];
+    const duplicate = rule.action === later.action &&
+      rule.resource === later.resource && rule.effect === later.effect;
+    findings.push(
+      `permissions[${i}] (${duplicate ? "duplicate" : "redundant"}): ${
+        JSON.stringify(rule)
+      }\n` +
+        `  Covered by later permissions[${coveredBy}]: ${
+          JSON.stringify(later)
+        }`,
+    );
+    removed.add(i);
   }
-  if (!removed.size) return { text: source, changed: false, warnings: [] };
+  if (!removed.size) {
+    return { text: source, changed: false, warnings: [], findings };
+  }
 
   const edits: Edit[] = [];
   for (const i of removed) {
@@ -139,7 +153,7 @@ export function cleanupPermissions(source: string) {
   if (JSON.stringify(document(text).rules) !== JSON.stringify(expected)) {
     throw new Error("Candidate validation failed.");
   }
-  return { text, changed: true, warnings: [] };
+  return { text, changed: true, warnings: [], findings };
 }
 
 export function addPermission(
