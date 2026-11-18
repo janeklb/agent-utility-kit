@@ -184,7 +184,7 @@ Deno.test("registration refuses linked, invalid and concurrently modified config
           return true;
         }),
       Error,
-      "config changed",
+      "Config changed",
     );
     assertEquals(await Deno.readTextFile(path), '{"model":"changed"}\n');
   }));

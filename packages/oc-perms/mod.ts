@@ -1,18 +1,9 @@
-import {
-  chmod,
-  lstat,
-  mkdtemp,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { homedir } from "node:os";
-import { Buffer } from "node:buffer";
 import process from "node:process";
-import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
+import { type ConfigPreview, openConfig } from "../opencode-config/file.ts";
 import {
   addPermission,
   cleanupPermissions,
@@ -91,74 +82,7 @@ function defaultConfigPath() {
   );
 }
 
-async function prepareCandidate(
-  path: string,
-  transform: (source: string) => ReturnType<
-    typeof addPermission | typeof cleanupPermissions
-  >,
-) {
-  path = resolve(path);
-  const stat = await lstat(path);
-  if (!stat.isFile() || stat.nlink !== 1) {
-    throw new Error(
-      "Config must be a regular file, not a symlink or hard link.",
-    );
-  }
-  const original = await readFile(path);
-  const source = original.toString("utf8");
-  if (!Buffer.from(source).equals(original)) {
-    throw new Error("Config is not valid UTF-8.");
-  }
-  const edit = transform(source);
-  if (!edit.changed) return { ...edit, path };
-  const directory = await mkdtemp(join(dirname(path), ".oc-perms-"));
-  const candidate = join(directory, "opencode.jsonc");
-  try {
-    await writeFile(candidate, edit.text, { mode: 0o600, flag: "wx" });
-    if (await readFile(candidate, "utf8") !== edit.text) {
-      throw new Error("Candidate verification failed.");
-    }
-    return { ...edit, path, original, stat, directory, candidate };
-  } catch (error) {
-    await rm(directory, { recursive: true });
-    throw error;
-  }
-}
-
-type Prepared = Awaited<ReturnType<typeof prepareCandidate>>;
-type Changed = Extract<Prepared, { candidate: string }>;
-type Preview = Readonly<Pick<Changed, "path" | "candidate">>;
-
-async function applyCandidate(prepared: Changed) {
-  const checkOriginal = async () => {
-    const now = await lstat(prepared.path);
-    if (
-      !now.isFile() || now.nlink !== 1 || now.ino !== prepared.stat.ino ||
-      now.dev !== prepared.stat.dev || now.mode !== prepared.stat.mode ||
-      now.mtimeMs !== prepared.stat.mtimeMs ||
-      !(await readFile(prepared.path)).equals(prepared.original)
-    ) {
-      throw new Error("Config changed since the preview; rerun the helper.");
-    }
-  };
-  await checkOriginal();
-  if (await readFile(prepared.candidate, "utf8") !== prepared.text) {
-    throw new Error("Candidate changed since validation; refusing to apply.");
-  }
-  const backup = `${prepared.path}.backup-${
-    new Date().toISOString().replace(/[:.]/g, "-")
-  }-${randomUUID()}`;
-  await writeFile(backup, prepared.original, { mode: 0o600, flag: "wx" });
-  if (!(await readFile(backup)).equals(prepared.original)) {
-    throw new Error("Backup verification failed.");
-  }
-  await chmod(prepared.candidate, prepared.stat.mode & 0o777);
-  await checkOriginal();
-  await rename(prepared.candidate, prepared.path);
-  return backup;
-}
-
-function showDiff(prepared: Preview) {
+function showDiff(prepared: ConfigPreview) {
   const diff = new Deno.Command("/usr/bin/diff", {
     args: [
       "-u",
@@ -185,7 +109,7 @@ function showDiff(prepared: Preview) {
 
 export async function main(
   args: string[],
-  preview: (files: Preview) => unknown = showDiff,
+  preview: (files: ConfigPreview) => unknown = showDiff,
 ) {
   const options = parseArgs(args);
   if (options.help) {
@@ -202,13 +126,12 @@ export async function main(
     else for (const rule of rules) console.log(JSON.stringify(rule));
     return;
   }
-  const prepared = await prepareCandidate(
-    config,
+  const file = await openConfig(config);
+  const edit: ReturnType<typeof addPermission> & { findings?: string[] } =
     options.command === "cleanup"
-      ? cleanupPermissions
-      : (source) => addPermission(source, options.command, options.resource),
-  );
-  if (!("candidate" in prepared)) {
+      ? cleanupPermissions(file.source)
+      : addPermission(file.source, options.command, options.resource);
+  if (!edit.changed) {
     console.log(
       options.command === "cleanup"
         ? "No duplicate or redundant shell rules found; no changes made."
@@ -216,23 +139,23 @@ export async function main(
     );
     return;
   }
-  try {
-    if ("findings" in prepared) {
+  const result = await file.update(edit.text, async (files) => {
+    if (edit.findings) {
       console.log(
-        `Found ${prepared.findings.length} duplicate or redundant shell rule(s) to remove:`,
+        `Found ${edit.findings.length} duplicate or redundant shell rule(s) to remove:`,
       );
-      console.log(prepared.findings.join("\n"));
+      console.log(edit.findings.join("\n"));
     }
-    if (prepared.warnings.length) {
+    if (edit.warnings.length) {
       console.error(
         "Warning: appending a rule can override earlier rules with different effects where patterns overlap.",
       );
-      console.error(prepared.warnings.join("\n"));
+      console.error(edit.warnings.join("\n"));
     }
-    await preview({ path: prepared.path, candidate: prepared.candidate });
+    await preview(files);
     if (options.dryRun) {
       console.log("Dry run; no changes made.");
-      return;
+      return false;
     }
     if (!options.yes) {
       if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -256,12 +179,12 @@ export async function main(
       }
       if (!/^y(es)?$/i.test(answer.trim())) {
         console.log("Cancelled; no changes made.");
-        return;
+        return false;
       }
     }
-    const backup = await applyCandidate(prepared);
-    console.log(`Updated ${prepared.path}\nBackup: ${backup}`);
-  } finally {
-    await rm(prepared.directory, { recursive: true });
+    return true;
+  });
+  if (result.applied) {
+    console.log(`Updated ${file.path}\nBackup: ${result.backup}`);
   }
 }

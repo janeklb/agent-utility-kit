@@ -8,6 +8,7 @@ import {
   type ParseError,
   parseTree,
 } from "jsonc-parser";
+import { appendArrayEntry } from "../opencode-config/jsonc.ts";
 
 // jsonc-parser declares SyntaxKind as an ambient const enum, which cannot be
 // imported under isolatedModules. Derive the comma token through its scanner.
@@ -186,24 +187,17 @@ export function addPermission(
   ) {
     return { text: source, changed: false, warnings: [] };
   }
-  const eol = source.match(/\r?\n/)?.[0] ?? "\n";
   const first = array.children[0];
-  const last = array.children.at(-1);
-  const close = array.offset + array.length - 1;
-  const closingIndent = lineIndent(source, close);
-  const parentIndent = closingIndent ?? "";
   const unit = source.match(/\n([\t ]+)"/)?.[1] ?? "  ";
-  const indent = (first && lineIndent(source, first.offset)) ??
-    parentIndent + unit;
-  const trailingComma = last &&
-    nextToken(source, last.offset + last.length) === commaToken;
-  let entry = `{ "action": "shell", "resource": ${
-    JSON.stringify(resource)
-  }, "effect": ${JSON.stringify(effect)} }`;
-  if (
-    first &&
-    /[\r\n]/.test(source.slice(first.offset, first.offset + first.length))
-  ) {
+  const text = appendArrayEntry(source, array, ({ indent, eol }) => {
+    if (
+      !first ||
+      !/[\r\n]/.test(source.slice(first.offset, first.offset + first.length))
+    ) {
+      return `{ "action": "shell", "resource": ${
+        JSON.stringify(resource)
+      }, "effect": ${JSON.stringify(effect)} }`;
+    }
     const field = findNodeAtLocation(first, ["action"]);
     const property = field?.parent;
     const fieldIndent = (property && lineIndent(source, property.offset)) ??
@@ -212,23 +206,12 @@ export function addPermission(
     const innerComma =
       nextToken(source, finalProperty.offset + finalProperty.length) ===
         commaToken;
-    entry = `{${eol}${fieldIndent}"action": "shell",${eol}` +
+    return `{${eol}${fieldIndent}"action": "shell",${eol}` +
       `${fieldIndent}"resource": ${JSON.stringify(resource)},${eol}` +
       `${fieldIndent}"effect": ${JSON.stringify(effect)}${
         innerComma ? "," : ""
       }${eol}${indent}}`;
-  }
-  const insertion = closingIndent === undefined
-    ? `${last ? " " : ""}${entry}${trailingComma ? "," : ""}`
-    : `${indent}${entry}${trailingComma ? "," : ""}${eol}`;
-  const position = closingIndent === undefined
-    ? close
-    : close - closingIndent.length;
-  let text = source.slice(0, position) + insertion + source.slice(position);
-  if (last && !trailingComma) {
-    const end = last.offset + last.length;
-    text = text.slice(0, end) + "," + text.slice(end);
-  }
+  });
   const candidate = document(text);
   if (
     candidate.rules.length !== rules.length + 1 ||

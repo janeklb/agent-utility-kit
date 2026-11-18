@@ -1,13 +1,14 @@
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import {
   applyEdits,
-  createScanner,
   getNodeValue,
   modify,
   type ParseError,
   parseTree,
 } from "jsonc-parser";
 import { lstatIfExists } from "./fs.ts";
+import { openConfig } from "../packages/opencode-config/file.ts";
+import { appendArrayEntry } from "../packages/opencode-config/jsonc.ts";
 
 export function addInstructions(source: string, path: string, home: string) {
   const errors: ParseError[] = [];
@@ -50,29 +51,13 @@ export function addInstructions(source: string, path: string, home: string) {
     return text;
   };
   const indent = source.match(/\n([\t ]+)"/)?.[1] ?? "  ";
-  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const eol = source.match(/\r?\n/)?.[0] ?? "\n";
   if (properties.length) {
-    const array = properties[0].children![1];
-    const last = array.children!.at(-1);
-    const close = array.offset + array.length - 1;
-    const prefix = source.slice(source.lastIndexOf("\n", close - 1) + 1, close);
-    const multiline = /^[\t ]*$/.test(prefix);
-    const scanner = createScanner(source, true);
-    scanner.setPosition(last ? last.offset + last.length : array.offset + 1);
-    const trailingComma = last && scanner.scan() === createScanner(",").scan();
-    const position = multiline ? close - prefix.length : close;
-    const entry = JSON.stringify(path) + (trailingComma ? "," : "");
-    const insertion = multiline
-      ? `${prefix}${indent}${entry}${eol}`
-      : `${last ? " " : ""}${entry}`;
-    // Insert at the closing bracket, keeping comments attached to existing entries.
-    const edits = [{ offset: position, length: 0, content: insertion }];
-    if (last && !trailingComma) {
-      const end = last.offset + last.length;
-      if (end === position) edits[0].content = "," + insertion;
-      else edits.push({ offset: end, length: 0, content: "," });
-    }
-    return checked(applyEdits(source, edits));
+    return checked(appendArrayEntry(
+      source,
+      properties[0].children![1],
+      () => JSON.stringify(path),
+    ));
   }
   return checked(applyEdits(
     source,
@@ -106,17 +91,12 @@ export async function registerInstructions(
     await lstatIfExists(join(directory, "opencode.json"))
   ) path = join(directory, "opencode.json");
 
-  const stat = await lstatIfExists(path);
-  if (stat && (!stat.isFile || stat.isSymlink || stat.nlink !== 1)) {
-    throw new Error(`Config must be a regular file, not a link: ${path}`);
-  }
-  const source = stat
-    ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      await Deno.readFile(path),
-    )
-    : '{\n  "$schema": "https://opencode.ai/config.json"\n}\n';
-  const candidate = addInstructions(source, instructions, home);
-  if (candidate === source) {
+  const config = await openConfig(
+    path,
+    '{\n  "$schema": "https://opencode.ai/config.json"\n}\n',
+  );
+  const candidate = addInstructions(config.source, instructions, home);
+  if (candidate === config.source) {
     console.log(`OpenCode instructions already registered in ${path}`);
     return;
   }
@@ -134,39 +114,7 @@ export async function registerInstructions(
     return;
   }
 
-  const checkOriginal = async () => {
-    const now = await lstatIfExists(path);
-    if (
-      stat
-        ? !now?.isFile || now.isSymlink || now.nlink !== 1 ||
-          now.ino !== stat.ino || now.dev !== stat.dev ||
-          now.mode !== stat.mode ||
-          now.mtime?.getTime() !== stat.mtime?.getTime() ||
-          await Deno.readTextFile(path) !== source
-        : now !== null
-    ) throw new Error("OpenCode config changed; rerun the installer.");
-  };
-  await checkOriginal();
-  await Deno.mkdir(dirname(path), { recursive: true });
-  const temp = await Deno.makeTempFile({
-    dir: dirname(path),
-    prefix: ".ai-toolkit-config-",
-  });
-  try {
-    await Deno.writeTextFile(temp, candidate);
-    if (stat) {
-      const backup = `${path}.backup-${crypto.randomUUID()}`;
-      await Deno.writeTextFile(backup, source, {
-        createNew: true,
-        mode: 0o600,
-      });
-      console.log(`OpenCode config backup: ${backup}`);
-    }
-    await Deno.chmod(temp, stat?.mode == null ? 0o600 : stat.mode & 0o777);
-    await checkOriginal();
-    await Deno.rename(temp, path);
-    console.log(`Registered ai-toolkit instructions in ${path}`);
-  } finally {
-    if (await lstatIfExists(temp)) await Deno.remove(temp);
-  }
+  const result = await config.update(candidate);
+  if (result.backup) console.log(`OpenCode config backup: ${result.backup}`);
+  console.log(`Registered ai-toolkit instructions in ${path}`);
 }

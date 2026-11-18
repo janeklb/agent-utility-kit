@@ -90,6 +90,12 @@ Tests use disposable configurations and installations, not live OpenCode
 settings. Installer tests download locked dependencies into their fixture
 installations.
 
+The installer and `oc-perms` share safe config updates in
+[`packages/opencode-config/`](packages/opencode-config/): private staging,
+candidate and backup verification, concurrent-change checks, mode preservation,
+and replacement. JSONC array insertion is shared too; prompts and field-specific
+validation stay with each caller.
+
 ## Packages
 
 - [safe-find](packages/safe-find/README.md): read-only argument filter for

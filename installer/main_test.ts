@@ -164,7 +164,12 @@ Deno.test("installation filters package files, refreshes the skill and removes o
             "instructions.md",
             "packages",
           ],
-          packages: ["oc-perms", "run-secure-js", "safe-find"],
+          packages: [
+            "oc-perms",
+            "opencode-config",
+            "run-secure-js",
+            "safe-find",
+          ],
           "packages/oc-perms": [
             "cli.ts",
             "deno.json",
@@ -174,6 +179,7 @@ Deno.test("installation filters package files, refreshes the skill and removes o
             "nested",
           ],
           "packages/oc-perms/nested": ["deno.jsonc", "deno.lock", "helper.ts"],
+          "packages/opencode-config": ["deno.json", "file.ts", "jsonc.ts"],
           "packages/run-secure-js": ["deno.json", "runner.sh"],
           "packages/safe-find": ["cli.ts", "deno.json", "mod.ts"],
         })
