@@ -33,7 +33,7 @@ Deno.test("arguments and help", () => {
       config: "/a b/config.jsonc",
       dryRun: true,
       yes: false,
-      effect: "allow",
+      command: "allow",
       resource: pattern,
     },
   );
@@ -51,11 +51,27 @@ Deno.test("arguments and help", () => {
     ]
   ) assertThrows(() => parseArgs(args));
 });
-Deno.test("reject invalid effects in arguments", () => {
+Deno.test("reject invalid commands in arguments", () => {
   for (const effect of ["", "ALLOW", "block", "allow "]) {
-    assertThrows(() => parseArgs([effect, pattern]), Error, "Effect must be");
+    assertThrows(() => parseArgs([effect, pattern]), Error, "Command must be");
   }
-  assertThrows(() => parseArgs([pattern]), Error, "Pass an effect");
+  assertThrows(() => parseArgs([pattern]), Error, "Command must be");
+});
+
+Deno.test("check and cleanup arguments", () => {
+  assertEquals(parseArgs(["check", "--", "--flag"]).resource, "--flag");
+  assertEquals(parseArgs(["--dry-run", "cleanup"]).command, "cleanup");
+  assertEquals(parseArgs(["check", "yq"]).command, "check");
+  for (
+    const args of [
+      ["cleanup", "extra"],
+      ["check"],
+      ["check", "yq", "jq"],
+      ["check", "yq", "--yes"],
+      ["check", "yq", "--dry-run"],
+      ["--cleanup"],
+    ]
+  ) assertThrows(() => parseArgs(args));
 });
 
 Deno.test("CLI owns candidate staging, verified backup, apply and cleanup", () =>
@@ -217,4 +233,30 @@ Deno.test("failed preview leaves config unchanged and cleans candidate", () =>
     assert(
       !(await readdir(scratch)).some((name) => name.startsWith(".oc-perms-")),
     );
+  }));
+
+Deno.test("cleanup rejects preview-time mutations and removes staged files", () =>
+  withConfig(async (config, scratch) => {
+    const rule = { action: "shell", resource: pattern, effect: "allow" };
+    const source = JSON.stringify({ permissions: [rule, rule] });
+    for (const target of ["source", "candidate"]) {
+      await writeFile(config, source);
+      const before = (await readdir(scratch)).sort();
+      await assertRejects(
+        () =>
+          main(["--config", config, "--yes", "cleanup"], async (files) => {
+            await writeFile(
+              target === "source" ? config : files.candidate,
+              "{}",
+            );
+          }),
+        Error,
+        target === "source" ? "Config changed" : "Candidate changed",
+      );
+      assertEquals(
+        await readFile(config, "utf8"),
+        target === "source" ? "{}" : source,
+      );
+      assertEquals((await readdir(scratch)).sort(), before);
+    }
   }));

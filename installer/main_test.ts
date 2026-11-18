@@ -157,10 +157,7 @@ Deno.test("installation filters package files, refreshes the skill and removes o
           ],
           packages: ["oc-perms", "run-secure-js", "safe-find"],
           "packages/oc-perms": [
-            "check-cli.ts",
-            "check.ts",
             "cli.ts",
-            "config.ts",
             "deno.json",
             "edit.ts",
             "extra.ts",

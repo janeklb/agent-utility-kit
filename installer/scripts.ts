@@ -2,7 +2,6 @@ import { join } from "node:path";
 
 export const commands = [
   "oc-perms",
-  "oc-perms-check",
   "safe-find",
   "run-secure-js",
 ] as const;
@@ -23,7 +22,7 @@ function buildFlags(name: Exclude<Command, "run-secure-js">, data: string) {
     ];
   }
 
-  const flags = [
+  return [
     "--config",
     join(data, "deno.json"),
     "--lock",
@@ -34,11 +33,9 @@ function buildFlags(name: Exclude<Command, "run-secure-js">, data: string) {
     "--allow-read",
     "--allow-env=HOME,XDG_CONFIG_HOME",
     "--allow-sys=homedir",
+    "--allow-write",
+    "--allow-run=/usr/bin/diff",
   ];
-  if (name === "oc-perms") {
-    flags.push("--allow-write", "--allow-run=/usr/bin/diff");
-  }
-  return flags;
 }
 
 export function renderLauncher(
@@ -66,9 +63,7 @@ source ${quote(join(data, "packages/run-secure-js/runner.sh"))}
 `;
   }
   const flags = buildFlags(name, data).map(quote).join(" ");
-  const entrypoint = name === "oc-perms-check"
-    ? join(data, "packages/oc-perms/check-cli.ts")
-    : join(data, "packages", name, "cli.ts");
+  const entrypoint = join(data, "packages", name, "cli.ts");
   return `${header}export DENO_DIR=${quote(join(data, "cache"))}
 export DENO_NO_UPDATE_CHECK=1
 exec "$deno_binary" run --no-prompt --no-code-cache ${flags} ${

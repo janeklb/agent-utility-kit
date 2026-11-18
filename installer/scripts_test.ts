@@ -31,11 +31,6 @@ Deno.test("launchers pass the expected flags and preserve quoted paths and argum
         entrypoint: "packages/oc-perms/cli.ts",
       },
       {
-        name: "oc-perms-check",
-        flags: permissionsFlags,
-        entrypoint: "packages/oc-perms/check-cli.ts",
-      },
-      {
         name: "safe-find",
         flags: [
           "--no-config",

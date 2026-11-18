@@ -1,19 +1,5 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { parseArgs } from "./check.ts";
 import { findShellPermissions } from "./edit.ts";
-
-Deno.test("check arguments and help", () => {
-  assertEquals(parseArgs(["--config", "/a b/config.jsonc", "yq"]), {
-    config: "/a b/config.jsonc",
-    help: false,
-    query: "yq",
-  });
-  assertEquals(parseArgs(["--", "--flag"]).query, "--flag");
-  assertEquals(parseArgs(["--help"]).help, true);
-  for (const args of [[], ["yq", "jq"], ["--config"], ["--unknown"]]) {
-    assertThrows(() => parseArgs(args));
-  }
-});
 
 Deno.test("check matches whole words in shell-compatible resources in config order", () => {
   const included = [

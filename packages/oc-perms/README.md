@@ -1,12 +1,13 @@
 # oc-perms
 
-Append a global OpenCode V2 shell permission while retaining JSONC formatting
-and comments:
+Manage global OpenCode V2 shell permissions while retaining JSONC formatting:
 
 ```sh
 oc-perms allow 'gh run view *'
 oc-perms ask 'git push *'
 oc-perms deny 'sudo *'
+oc-perms check 'yq'
+oc-perms cleanup
 oc-perms --dry-run allow 'gh run view *'
 oc-perms --yes --config /path/to/opencode.jsonc allow 'gh run view *'
 ```
@@ -36,11 +37,11 @@ See the [workspace README](../../README.md) for installation and development.
 ## Search existing shell permissions
 
 ```sh
-oc-perms-check 'yq'
-oc-perms-check --config /path/to/opencode.jsonc 'yq'
+oc-perms check 'yq'
+oc-perms --config /path/to/opencode.jsonc check 'yq'
 ```
 
-The read-only checker searches the same global config as `oc-perms`. It prints
+The read-only `check` subcommand searches the same global config. It prints
 shell-compatible rules whose resource contains the literal search term as a
 whole word, one JSON object per line, in configuration order. Matching is
 case-sensitive; letters, digits, and underscores form words. For example, `yq`
@@ -54,3 +55,27 @@ resolve rule precedence or inspect project/agent rules and policies. No matches
 prints `No matching shell permissions.` and exits successfully. Invalid
 arguments or unreadable/invalid configs exit with status 1. No config files or
 backups are written.
+
+## Clean up duplicate and redundant shell rules
+
+```sh
+oc-perms --dry-run cleanup
+oc-perms cleanup
+oc-perms --yes cleanup
+```
+
+Cleanup removes earlier explicit `"action": "shell"` rules fully covered by a
+later rule. This keeps the last exact duplicate and removes rules shadowed by a
+later identical resource, `*`, or provably broader literal-prefix pattern such
+as `git *`. The later effect may differ: the earlier rule could never win under
+OpenCode's last-match-wins ordering. Shell patterns ending in a space followed
+by `*` also cover the command without arguments.
+
+Non-shell rules, rules with unrecognized fields, and uncertain wildcard
+relationships are left alone. Rules are never reordered. Comments surrounding
+removed entries and unrelated configuration are preserved; comments inside a
+removed object are removed with it. Cleanup only examines the top-level global
+permissions array, not project/agent configuration or policies.
+
+The normal diff, confirmation, backup, file-mode preservation, and concurrent
+change checks apply. An already-clean config is not rewritten or backed up.

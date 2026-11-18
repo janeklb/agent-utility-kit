@@ -1,10 +1,10 @@
-import { assertEquals, assertMatch, assertNotMatch } from "@std/assert";
+import { assertEquals, assertMatch } from "@std/assert";
 import { join } from "node:path";
 import { withInstaller } from "../../installer/test_helpers.ts";
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
-Deno.test("installed oc-perms-check searches whole words offline without changing files", () =>
+Deno.test("installed oc-perms check searches whole words offline without changing files", () =>
   withInstaller(async ({ home, bin, checkout, install }) => {
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
@@ -35,12 +35,10 @@ Deno.test("installed oc-perms-check searches whole words offline without changin
       Deno.readDirSync(directory),
       (entry) => entry.name,
     ).sort();
-    const launcher = join(bin, "oc-perms-check");
-    const launcherText = await Deno.readTextFile(launcher);
-    assertNotMatch(launcherText, /--allow-write|--allow-run/);
+    const launcher = join(bin, "oc-perms");
     const run = (args: string[], xdg?: string) =>
       new Deno.Command("/bin/sh", {
-        args: [launcher, ...args],
+        args: [launcher, "check", ...args],
         cwd: project,
         clearEnv: true,
         env: {
@@ -56,7 +54,7 @@ Deno.test("installed oc-perms-check searches whole words offline without changin
       }).output();
     const help = await run(["--help"]);
     assertEquals(help.code, 0, text(help.stderr));
-    assertMatch(text(help.stdout), /Usage: oc-perms-check/);
+    assertMatch(text(help.stdout), /oc-perms.*check 'search term'/);
     for (const args of [["yq"], ["--config", config, "yq"]]) {
       const result = await run(args);
       assertEquals(result.code, 0, text(result.stderr));
@@ -80,10 +78,13 @@ Deno.test("installed oc-perms-check searches whole words offline without changin
     assertMatch(text(missing.stdout), /No matching shell permissions/);
     const invalid = await run([]);
     assertEquals(invalid.code, 1);
-    assertMatch(text(invalid.stderr), /oc-perms-check: Pass exactly one/);
+    assertMatch(
+      text(invalid.stderr),
+      /oc-perms: Pass a command and exactly one/,
+    );
     const absent = await run(["--config", join(home, "absent.jsonc"), "yq"]);
     assertEquals(absent.code, 1);
-    assertMatch(text(absent.stderr), /oc-perms-check:/);
+    assertMatch(text(absent.stderr), /oc-perms:/);
     assertEquals(await Deno.readTextFile(config), source);
     assertEquals(
       Array.from(Deno.readDirSync(directory), (entry) => entry.name).sort(),

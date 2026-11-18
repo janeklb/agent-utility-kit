@@ -8,18 +8,28 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
 import { Buffer } from "node:buffer";
 import process from "node:process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
-import { addPermission } from "./edit.ts";
-import { defaultConfigPath } from "./config.ts";
+import {
+  addPermission,
+  cleanupPermissions,
+  findShellPermissions,
+} from "./edit.ts";
 
 export const usage =
   `Usage: oc-perms [--dry-run | --yes] [--config PATH] <ask|allow|deny> 'shell pattern'
+       oc-perms [--config PATH] check 'search term'
+       oc-perms [--dry-run | --yes] [--config PATH] cleanup
 
-Adds a global shell permission rule, preserving existing JSONC text.
-Default: preview a diff, then ask before saving. Quote wildcards.
+Manage global shell permissions, preserving existing JSONC text.
+  ask|allow|deny Append a shell rule. Quote wildcards.
+  check          List whole-word, case-sensitive literal matches as JSON lines
+  cleanup        Remove duplicate and provably shadowed shell rules
+Changes preview a diff, then ask before saving. Check never writes files and
+searches configured patterns, not effective permissions.
   --dry-run      Preview only; never change the configuration
   --yes          Apply without interactive confirmation (still shows the diff)
   --config PATH  Use another existing JSONC file
@@ -33,11 +43,11 @@ export function parseArgs(args: string[]) {
     help?: boolean;
     config?: string;
   } = { dryRun: false, yes: false };
-  const patterns = [];
+  const positionals = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--") {
-      patterns.push(...args.slice(i + 1));
+      positionals.push(...args.slice(i + 1));
       break;
     }
     if (arg === "--dry-run") options.dryRun = true;
@@ -49,26 +59,41 @@ export function parseArgs(args: string[]) {
       }
       options.config = args[++i];
     } else if (arg.startsWith("-")) throw new Error(`Unknown option: ${arg}`);
-    else patterns.push(arg);
+    else positionals.push(arg);
   }
-  if (!options.help && patterns.length !== 2) {
-    throw new Error(
-      "Pass an effect (ask, allow, or deny) and exactly one quoted shell pattern.",
-    );
-  }
-  if (!options.help && !["ask", "allow", "deny"].includes(patterns[0])) {
-    throw new Error("Effect must be ask, allow, or deny.");
+  const command = positionals[0];
+  if (!options.help) {
+    if (!["ask", "allow", "deny", "check", "cleanup"].includes(command)) {
+      throw new Error("Command must be ask, allow, deny, check, or cleanup.");
+    }
+    if (positionals.length !== (command === "cleanup" ? 1 : 2)) {
+      throw new Error(
+        command === "cleanup"
+          ? "cleanup does not accept positional arguments."
+          : "Pass a command and exactly one quoted shell pattern or search term.",
+      );
+    }
+    if (command === "check" && (options.yes || options.dryRun)) {
+      throw new Error("check is read-only; --yes and --dry-run do not apply.");
+    }
   }
   if (options.yes && options.dryRun) {
     throw new Error("Choose --yes or --dry-run, not both.");
   }
-  return { ...options, effect: patterns[0], resource: patterns[1] };
+  return { ...options, command, resource: positionals[1] };
+}
+
+function defaultConfigPath() {
+  return join(
+    process.env.XDG_CONFIG_HOME || join(homedir(), ".config"),
+    "opencode",
+    "opencode.jsonc",
+  );
 }
 
 async function prepareCandidate(
   path: string,
-  effect: string,
-  resource: string,
+  transform: (source: string) => ReturnType<typeof addPermission>,
 ) {
   path = resolve(path);
   const stat = await lstat(path);
@@ -82,7 +107,7 @@ async function prepareCandidate(
   if (!Buffer.from(source).equals(original)) {
     throw new Error("Config is not valid UTF-8.");
   }
-  const edit = addPermission(source, effect, resource);
+  const edit = transform(source);
   if (!edit.changed) return { ...edit, path };
   const directory = await mkdtemp(join(dirname(path), ".oc-perms-"));
   const candidate = join(directory, "opencode.jsonc");
@@ -166,14 +191,26 @@ export async function main(
     return;
   }
   const config = options.config ?? defaultConfigPath();
+  if (options.command === "check") {
+    const rules = findShellPermissions(
+      await readFile(config, "utf8"),
+      options.resource,
+    );
+    if (!rules.length) console.log("No matching shell permissions.");
+    else for (const rule of rules) console.log(JSON.stringify(rule));
+    return;
+  }
   const prepared = await prepareCandidate(
     config,
-    options.effect,
-    options.resource,
+    options.command === "cleanup"
+      ? cleanupPermissions
+      : (source) => addPermission(source, options.command, options.resource),
   );
   if (!("candidate" in prepared)) {
     console.log(
-      `An identical rule already exists (${options.effect}) with no later potentially overriding rules; no changes made.`,
+      options.command === "cleanup"
+        ? "No duplicate or redundant shell rules found; no changes made."
+        : `An identical rule already exists (${options.command}) with no later potentially overriding rules; no changes made.`,
     );
     return;
   }
@@ -201,7 +238,11 @@ export async function main(
       });
       let answer;
       try {
-        answer = await prompt.question("Apply this global permission? [y/N] ");
+        answer = await prompt.question(
+          options.command === "cleanup"
+            ? "Apply this permission cleanup? [y/N] "
+            : "Apply this global permission? [y/N] ",
+        );
       } finally {
         prompt.close();
       }

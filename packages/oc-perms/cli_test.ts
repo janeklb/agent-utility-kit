@@ -50,9 +50,23 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
     }]);
     const invalid = await run("block", pattern);
     assertEquals(invalid.code, 1);
-    assertMatch(text(invalid.stderr), /Effect must be/);
-    for (const answer of ["n", "y"]) {
-      await writeFile(config, original);
+    assertMatch(text(invalid.stderr), /Command must be/);
+    const confirmationRule = {
+      action: "shell",
+      resource: pattern,
+      effect: "allow",
+    };
+    const duplicates = JSON.stringify({
+      permissions: [confirmationRule, confirmationRule],
+    });
+    for (
+      const [command, answer] of [["allow", "n"], ["allow", "y"], [
+        "cleanup",
+        "n",
+      ], ["cleanup", "y"]]
+    ) {
+      const initial = command === "cleanup" ? duplicates : original;
+      await writeFile(config, initial);
       const beforeConfirmation = (await readdir(directory)).sort();
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10_000);
@@ -66,8 +80,8 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
             launcher,
             "--config",
             config,
-            "allow",
-            pattern,
+            command,
+            ...command === "cleanup" ? [] : [pattern],
           ],
           cwd: scratch,
           clearEnv: true,
@@ -84,7 +98,7 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
         try {
           for await (const chunk of child.stdout) {
             output += text(chunk);
-            if (!answered && output.includes("Apply this global permission")) {
+            if (!answered && output.includes("Apply this ")) {
               await writer.write(new TextEncoder().encode(`${answer}\n`));
               answered = true;
             }
@@ -102,13 +116,13 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
         );
         if (answer === "n") {
           assertMatch(output, /Cancelled/);
-          assertEquals(await readFile(config, "utf8"), original);
+          assertEquals(await readFile(config, "utf8"), initial);
           assertEquals(afterConfirmation, beforeConfirmation);
         } else {
           assertMatch(output, /Updated/);
           assertEquals(
-            parse(await readFile(config, "utf8")).permissions[0].effect,
-            "allow",
+            parse(await readFile(config, "utf8")).permissions,
+            [confirmationRule],
           );
         }
       } finally {
@@ -156,4 +170,32 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
     );
     assertMatch(text(overridePreview.stdout), /\+.*"effect": "allow"/);
     assertEquals(await readFile(config, "utf8"), overridden);
+    const beforeCleanup = (await readdir(directory)).sort();
+    const cleanupPreview = await run("--dry-run", "cleanup");
+    assertEquals(cleanupPreview.code, 0, text(cleanupPreview.stderr));
+    assertMatch(text(cleanupPreview.stdout), /-.*"effect":"allow"/);
+    assertEquals(await readFile(config, "utf8"), overridden);
+    assertEquals((await readdir(directory)).sort(), beforeCleanup);
+    const cleaned = await run("--yes", "cleanup");
+    assertEquals(cleaned.code, 0, text(cleaned.stderr));
+    assertMatch(text(cleaned.stdout), /Updated/);
+    assertEquals(parse(await readFile(config, "utf8")).permissions, [
+      { action: "shell", resource: "*", effect: "deny" },
+    ]);
+    const afterCleanup = (await readdir(directory)).sort();
+    const backups = afterCleanup.filter((name) =>
+      !beforeCleanup.includes(name)
+    );
+    assertEquals(backups.length, 1);
+    assertEquals(
+      await readFile(join(directory, backups[0]), "utf8"),
+      overridden,
+    );
+    const alreadyClean = await run("cleanup");
+    assertEquals(alreadyClean.code, 0, text(alreadyClean.stderr));
+    assertMatch(
+      text(alreadyClean.stdout),
+      /No duplicate or redundant shell rules/,
+    );
+    assertEquals((await readdir(directory)).sort(), afterCleanup);
   }));

@@ -1,5 +1,7 @@
 import {
+  applyEdits,
   createScanner,
+  type Edit,
   findNodeAtLocation,
   getNodeValue,
   type Node,
@@ -73,6 +75,71 @@ export function findShellPermissions(source: string, query: string) {
   return document(source).rules.filter((rule) =>
     matchesShell(rule.action) && word.test(rule.resource)
   );
+}
+
+// Prove coverage for exact patterns, the universal wildcard, and literal prefixes.
+// More complicated wildcard relationships are deliberately left unchanged.
+function coversShellResource(broader: string, narrower: string) {
+  if (broader === narrower || broader === "*") return true;
+  if (!broader.endsWith("*")) return false;
+  const prefix = broader.slice(0, -1);
+  if (/[*?]/.test(prefix)) return false;
+  if (narrower.startsWith(prefix)) return true;
+  // Shell patterns ending in " *" also match the command without arguments.
+  return broader.endsWith(" *") && narrower === broader.slice(0, -2);
+}
+
+export function cleanupPermissions(source: string) {
+  const { array, rules } = document(source);
+  // Preserve rules with unrecognized fields rather than guessing their semantics.
+  const plain = rules.map((rule) =>
+    Object.keys(rule).every((key) =>
+      ["action", "resource", "effect"].includes(key)
+    )
+  );
+  const removed = new Set<number>();
+  for (const [i, rule] of rules.entries()) {
+    if (rule.action !== "shell" || !plain[i]) continue;
+    if (
+      rules.some((later, j) =>
+        j > i && plain[j] && matchesShell(later.action) &&
+        coversShellResource(later.resource, rule.resource)
+      )
+    ) removed.add(i);
+  }
+  if (!removed.size) return { text: source, changed: false, warnings: [] };
+
+  const edits: Edit[] = [];
+  for (const i of removed) {
+    const node = array.children[i];
+    const end = node.offset + node.length;
+    // A removed rule always has a later rule, so it must have a following comma.
+    const scanner = createScanner(source, true);
+    scanner.setPosition(end);
+    if (scanner.scan() !== commaToken) {
+      throw new Error("Expected rule separator.");
+    }
+    const comma = scanner.getTokenOffset();
+    const indent = lineIndent(source, node.offset);
+    const newline = source.slice(comma + 1).match(/^[\t ]*\r?\n/)?.[0];
+    if (indent !== undefined && newline && !source.slice(end, comma).trim()) {
+      edits.push({
+        offset: node.offset - indent.length,
+        length: comma + 1 + newline.length - (node.offset - indent.length),
+        content: "",
+      });
+    } else {
+      // Keep surrounding comments, including comments between the rule and comma.
+      edits.push({ offset: node.offset, length: node.length, content: "" });
+      edits.push({ offset: comma, length: 1, content: "" });
+    }
+  }
+  const text = applyEdits(source, edits);
+  const expected = rules.filter((_, i) => !removed.has(i));
+  if (JSON.stringify(document(text).rules) !== JSON.stringify(expected)) {
+    throw new Error("Candidate validation failed.");
+  }
+  return { text, changed: true, warnings: [] };
 }
 
 export function addPermission(
