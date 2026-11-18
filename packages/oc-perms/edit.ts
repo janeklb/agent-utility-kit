@@ -55,6 +55,15 @@ function lineIndent(source: string, offset: number) {
   return /^[\t ]*$/.test(prefix) ? prefix : undefined;
 }
 
+function matchesShell(action: string) {
+  return new RegExp(
+    `^${
+      action.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")
+        .replace(/\?/g, ".")
+    }$`,
+  ).test("shell");
+}
+
 export function addPermission(
   source: string,
   effect: string | undefined,
@@ -73,11 +82,15 @@ export function addPermission(
   }
   const { array, rules } = document(source);
   const rule = { action: "shell", resource, effect };
-  // Only a final identical rule is safe to skip without resolving later wildcards.
-  const finalRule = rules.at(-1);
+  const identical = rules.findLastIndex((r) =>
+    r.action === rule.action && r.resource === resource && r.effect === effect
+  );
+  // A later shell-compatible rule with a different effect may overlap the pattern.
   if (
-    finalRule?.action === rule.action && finalRule.resource === resource &&
-    finalRule.effect === effect
+    identical !== -1 &&
+    !rules.slice(identical + 1).some((r) =>
+      r.effect !== effect && matchesShell(r.action)
+    )
   ) {
     return { text: source, changed: false, warnings: [] };
   }
@@ -132,14 +145,13 @@ export function addPermission(
     throw new Error("Candidate validation failed.");
   }
   const warnings = rules.filter((r) =>
-    r.effect !== effect &&
-    new RegExp(
-      `^${
-        r.action.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")
-          .replace(/\?/g, ".")
-      }$`,
-    ).test("shell")
+    r.effect !== effect && matchesShell(r.action)
   )
     .map((r) => `Earlier ${r.effect} rule: ${JSON.stringify(r.resource)}`);
+  if (identical !== -1) {
+    warnings.unshift(
+      `Identical rule already exists at permissions[${identical}], but later rules may override it; appending restores its precedence.`,
+    );
+  }
   return { text, changed: true, warnings };
 }

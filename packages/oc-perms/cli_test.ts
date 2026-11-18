@@ -132,4 +132,28 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
     assertEquals(repeated.code, 0, text(repeated.stderr));
     assertMatch(text(repeated.stdout), /no changes made/);
     assertEquals(await readFile(config, "utf8"), restored);
+    const rule = { action: "shell", resource: pattern, effect: "allow" };
+    const earlierDuplicate = JSON.stringify({
+      permissions: [rule, { action: "read", resource: "*", effect: "deny" }],
+    });
+    await writeFile(config, earlierDuplicate);
+    const beforeDuplicate = (await readdir(directory)).sort();
+    const skipped = await run("allow", pattern);
+    assertEquals(skipped.code, 0, text(skipped.stderr));
+    assertMatch(text(skipped.stdout), /identical rule already exists/);
+    assertMatch(text(skipped.stdout), /no changes made/);
+    assertEquals(await readFile(config, "utf8"), earlierDuplicate);
+    assertEquals((await readdir(directory)).sort(), beforeDuplicate);
+    const overridden = JSON.stringify({
+      permissions: [rule, { action: "shell", resource: "*", effect: "deny" }],
+    });
+    await writeFile(config, overridden);
+    const overridePreview = await run("--dry-run", "allow", pattern);
+    assertEquals(overridePreview.code, 0, text(overridePreview.stderr));
+    assertMatch(
+      text(overridePreview.stderr),
+      /Identical rule already exists.*later rules may override it/,
+    );
+    assertMatch(text(overridePreview.stdout), /\+.*"effect": "allow"/);
+    assertEquals(await readFile(config, "utf8"), overridden);
   }));

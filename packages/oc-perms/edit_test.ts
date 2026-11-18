@@ -114,13 +114,52 @@ Deno.test("earlier identical rules do not suppress appending after wildcard rule
     assertEquals(repeated.text, result.text);
   }
 });
-Deno.test("only a final identical rule is skipped, without resolving later patterns", () => {
+Deno.test("an earlier identical rule is skipped when later rules cannot override it", () => {
   const rule = { action: "shell", resource: pattern, effect: "allow" };
-  const later = { action: "read", resource: "*", effect: "deny" };
-  const source = JSON.stringify({ permissions: [rule, later] });
+  for (
+    const later of [
+      { action: "read", resource: "*", effect: "deny" },
+      { action: "shell", resource: "*", effect: "allow" },
+      { action: "sh*", resource: "*", effect: "allow" },
+    ]
+  ) {
+    const source = JSON.stringify({ permissions: [rule, later] });
+    const result = addPermission(source, "allow", pattern);
+    assertEquals(result.changed, false);
+    assertEquals(result.text, source);
+    assertEquals(result.warnings, []);
+  }
+});
+Deno.test("an earlier identical rule is reported when later rules may override it", () => {
+  const rule = { action: "shell", resource: pattern, effect: "allow" };
+  for (const action of ["shell", "*", "sh*", "s?ell"]) {
+    const later = { action, resource: "*", effect: "deny" };
+    const source = JSON.stringify({ permissions: [rule, later] });
+    const result = addPermission(source, "allow", pattern);
+    assertEquals(result.changed, true);
+    assertEquals(parse(result.text).permissions, [rule, later, rule]);
+    assert(
+      result.warnings.some((warning) =>
+        warning.includes("Identical rule already exists") &&
+        warning.includes("later rules may override it")
+      ),
+    );
+  }
+});
+Deno.test("only rules after the last identical rule can require another append", () => {
+  const rule = { action: "shell", resource: pattern, effect: "allow" };
+  const source = JSON.stringify({
+    permissions: [
+      rule,
+      { action: "shell", resource: "*", effect: "deny" },
+      rule,
+      { action: "read", resource: "*", effect: "deny" },
+    ],
+  });
   const result = addPermission(source, "allow", pattern);
-  assertEquals(result.changed, true);
-  assertEquals(parse(result.text).permissions, [rule, later, rule]);
+  assertEquals(result.changed, false);
+  assertEquals(result.text, source);
+  assertEquals(result.warnings, []);
 });
 Deno.test("warnings include earlier allow rules when adding ask or deny", () => {
   const source =

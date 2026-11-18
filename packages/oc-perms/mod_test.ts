@@ -98,6 +98,23 @@ Deno.test("duplicates create no candidate or backup", () =>
     assertEquals(await readdir(scratch), before);
   }));
 
+Deno.test("earlier duplicates create no candidate or backup after unrelated rules", () =>
+  withConfig(async (config, scratch) => {
+    const source = JSON.stringify({
+      permissions: [
+        { action: "shell", resource: pattern, effect: "allow" },
+        { action: "read", resource: "*", effect: "deny" },
+      ],
+    });
+    await writeFile(config, source);
+    const before = (await readdir(scratch)).sort();
+    await main(["--config", config, "--yes", "allow", pattern], () => {
+      throw new Error("Unexpected preview for an existing permission");
+    });
+    assertEquals(await readFile(config, "utf8"), source);
+    assertEquals((await readdir(scratch)).sort(), before);
+  }));
+
 Deno.test("refuses changed source and cleans candidate", () =>
   withConfig(async (config, scratch) => {
     const before = await readdir(scratch);

@@ -18,11 +18,12 @@ is `$XDG_CONFIG_HOME/opencode/opencode.jsonc`, falling back to
 `~/.config/opencode/opencode.jsonc`.
 
 The helper requires an existing top-level `permissions` array. Existing comments
-and formatting are preserved. An identical rule is skipped only when it is
-already last; otherwise the new rule is appended so it takes precedence over
-earlier matching rules. Warnings conservatively list earlier shell-compatible
-rules with different effects, not proven overlaps. Project/agent rules and
-policies may still block commands.
+and formatting are preserved. An identical rule anywhere in the array is skipped
+unless later shell-compatible rules have different effects. In that case, the
+helper warns that the existing rule may be overridden and offers to append it to
+restore precedence (or applies with `--yes`). Warnings conservatively list
+shell-compatible rules with different effects, not proven overlaps.
+Project/agent rules and policies may still block commands.
 
 Saving creates a private backup beside the config and preserves the config's
 permission bits. Backups named `opencode.jsonc.backup-<timestamp>-<uuid>` are
