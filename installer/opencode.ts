@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import {
   applyEdits,
   getNodeValue,
@@ -6,8 +5,10 @@ import {
   type ParseError,
   parseTree,
 } from "jsonc-parser";
-import { lstatIfExists } from "./fs.ts";
-import { openConfig } from "../packages/opencode-config/file.ts";
+import {
+  globalConfigPath,
+  openConfig,
+} from "../packages/opencode-config/file.ts";
 import { appendArrayEntry } from "../packages/opencode-config/jsonc.ts";
 
 export function addInstructions(source: string, path: string, home: string) {
@@ -84,12 +85,7 @@ export async function registerInstructions(
   confirm: (message: string) => boolean | Promise<boolean> = (message) =>
     Deno.stdin.isTerminal() && globalThis.confirm(message),
 ) {
-  const directory = join(configHome, "opencode");
-  let path = join(directory, "opencode.jsonc");
-  if (
-    !await lstatIfExists(path) &&
-    await lstatIfExists(join(directory, "opencode.json"))
-  ) path = join(directory, "opencode.json");
+  const path = await globalConfigPath(configHome);
 
   const config = await openConfig(
     path,

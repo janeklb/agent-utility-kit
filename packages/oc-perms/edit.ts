@@ -4,11 +4,13 @@ import {
   type Edit,
   findNodeAtLocation,
   getNodeValue,
-  type Node,
   type ParseError,
   parseTree,
 } from "jsonc-parser";
-import { appendArrayEntry } from "../opencode-config/jsonc.ts";
+import {
+  appendArrayEntry,
+  appendObjectProperty,
+} from "../opencode-config/jsonc.ts";
 
 // jsonc-parser declares SyntaxKind as an ambient const enum, which cannot be
 // imported under isolatedModules. Derive the comma token through its scanner.
@@ -23,13 +25,13 @@ function document(source: string) {
   const properties = root.children!.filter((property) =>
     property.children![0].value === "permissions"
   );
-  if (properties.length !== 1 || properties[0].children![1].type !== "array") {
+  const array = properties[0]?.children?.[1];
+  if (properties.length > 1 || (array && array.type !== "array")) {
     throw new Error(
-      "Expected exactly one top-level permissions array; refusing to repair the config.",
+      "Expected at most one top-level permissions array; refusing to repair the config.",
     );
   }
-  const array = properties[0].children![1] as Node & { children: Node[] };
-  const rules = array.children.map((node) => {
+  const rules = (array?.children ?? []).map((node) => {
     const rule = getNodeValue(node);
     if (
       node.type !== "object" ||
@@ -44,7 +46,7 @@ function document(source: string) {
     }
     return rule;
   });
-  return { array, rules };
+  return { root, array, rules };
 }
 
 function nextToken(source: string, offset: number) {
@@ -92,6 +94,8 @@ function coversShellResource(broader: string, narrower: string) {
 
 export function cleanupPermissions(source: string) {
   const { array, rules } = document(source);
+  const findings: string[] = [];
+  if (!array) return { text: source, changed: false, warnings: [], findings };
   // Preserve rules with unrecognized fields rather than guessing their semantics.
   const plain = rules.map((rule) =>
     Object.keys(rule).every((key) =>
@@ -99,7 +103,6 @@ export function cleanupPermissions(source: string) {
     )
   );
   const removed = new Set<number>();
-  const findings: string[] = [];
   for (const [i, rule] of rules.entries()) {
     if (rule.action !== "shell" || !plain[i]) continue;
     const coveredBy = rules.findLastIndex((later, j) =>
@@ -126,7 +129,7 @@ export function cleanupPermissions(source: string) {
 
   const edits: Edit[] = [];
   for (const i of removed) {
-    const node = array.children[i];
+    const node = array.children![i];
     const end = node.offset + node.length;
     // A removed rule always has a later rule, so it must have a following comma.
     const scanner = createScanner(source, true);
@@ -173,7 +176,7 @@ export function addPermission(
   ) {
     throw new Error("Pass one nonempty, single-line shell command pattern.");
   }
-  const { array, rules } = document(source);
+  const { root, array, rules } = document(source);
   const rule = { action: "shell", resource, effect };
   const identical = rules.findLastIndex((r) =>
     r.action === rule.action && r.resource === resource && r.effect === effect
@@ -187,31 +190,34 @@ export function addPermission(
   ) {
     return { text: source, changed: false, warnings: [] };
   }
-  const first = array.children[0];
+  const first = array?.children?.[0];
   const unit = source.match(/\n([\t ]+)"/)?.[1] ?? "  ";
-  const text = appendArrayEntry(source, array, ({ indent, eol }) => {
-    if (
-      !first ||
-      !/[\r\n]/.test(source.slice(first.offset, first.offset + first.length))
-    ) {
-      return `{ "action": "shell", "resource": ${
-        JSON.stringify(resource)
-      }, "effect": ${JSON.stringify(effect)} }`;
-    }
-    const field = findNodeAtLocation(first, ["action"]);
-    const property = field?.parent;
-    const fieldIndent = (property && lineIndent(source, property.offset)) ??
-      indent + unit;
-    const finalProperty = first.children!.at(-1)!;
-    const innerComma =
-      nextToken(source, finalProperty.offset + finalProperty.length) ===
-        commaToken;
-    return `{${eol}${fieldIndent}"action": "shell",${eol}` +
-      `${fieldIndent}"resource": ${JSON.stringify(resource)},${eol}` +
-      `${fieldIndent}"effect": ${JSON.stringify(effect)}${
-        innerComma ? "," : ""
-      }${eol}${indent}}`;
-  });
+  const inlineRule = `{ "action": "shell", "resource": ${
+    JSON.stringify(resource)
+  }, "effect": ${JSON.stringify(effect)} }`;
+  const text = !array
+    ? appendObjectProperty(source, root, `"permissions": [${inlineRule}]`)
+    : appendArrayEntry(source, array, ({ indent, eol }) => {
+      if (
+        !first ||
+        !/[\r\n]/.test(source.slice(first.offset, first.offset + first.length))
+      ) {
+        return inlineRule;
+      }
+      const field = findNodeAtLocation(first, ["action"]);
+      const property = field?.parent;
+      const fieldIndent = (property && lineIndent(source, property.offset)) ??
+        indent + unit;
+      const finalProperty = first.children!.at(-1)!;
+      const innerComma =
+        nextToken(source, finalProperty.offset + finalProperty.length) ===
+          commaToken;
+      return `{${eol}${fieldIndent}"action": "shell",${eol}` +
+        `${fieldIndent}"resource": ${JSON.stringify(resource)},${eol}` +
+        `${fieldIndent}"effect": ${JSON.stringify(effect)}${
+          innerComma ? "," : ""
+        }${eol}${indent}}`;
+    });
   const candidate = document(text);
   if (
     candidate.rules.length !== rules.length + 1 ||

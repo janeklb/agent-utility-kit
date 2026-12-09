@@ -14,23 +14,27 @@ oc-perms --yes --config /path/to/opencode.jsonc allow 'gh run view *'
 
 Pass `ask`, `allow`, or `deny`, followed by exactly one quoted shell pattern. By
 default the command displays a unified diff and asks before saving. `--dry-run`
-previews without applying; `--yes` skips confirmation. The default configuration
-is `$XDG_CONFIG_HOME/opencode/opencode.jsonc`, falling back to
-`~/.config/opencode/opencode.jsonc`.
+previews without applying; `--yes` applies without prompting or creating a
+backup. In `$XDG_CONFIG_HOME/opencode/` (or `~/.config/opencode/` if
+`XDG_CONFIG_HOME` is unset), the helper looks for `opencode.jsonc` first, then
+`opencode.json`. Use `--config` to select another existing file.
 
-The helper requires an existing top-level `permissions` array. Existing comments
-and formatting are preserved. An identical rule anywhere in the array is skipped
-unless later shell-compatible rules have different effects. In that case, the
-helper warns that the existing rule may be overridden and offers to append it to
-restore precedence (or applies with `--yes`). Warnings conservatively list
-shell-compatible rules with different effects, not proven overlaps.
-Project/agent rules and policies may still block commands.
+If an existing config has no `permissions` array, the first approved rule
+creates it. `check` and `cleanup` treat an absent array as empty and leave the
+file untouched. Existing comments and formatting are preserved. An identical
+rule anywhere in the array is skipped unless later shell-compatible rules have
+different effects. In that case, the helper warns that the existing rule may be
+overridden and offers to append it to restore precedence (or applies with
+`--yes`). Warnings conservatively list shell-compatible rules with different
+effects, not proven overlaps. Project/agent rules and policies may still block
+commands.
 
-Saving creates a private backup beside the config and preserves the config's
-permission bits. Backups named `opencode.jsonc.backup-<timestamp>-<uuid>` are
-retained. Symlinks, hard links, and malformed rules are rejected. Changes made
-since the preview cause the operation to abort; this is not a lock against
-hostile concurrent filesystem mutation.
+After you confirm an interactive edit, `oc-perms` offers to create a private
+backup beside the config. Press Enter to skip it, or answer `y` to save a
+`<config filename>.backup-<timestamp>-<uuid>` file. Saving preserves the
+config's permission bits. Symlinks, hard links, and malformed rules are
+rejected. Changes made since the preview cause the operation to abort; this is
+not a lock against hostile concurrent filesystem mutation.
 
 See the [workspace README](../../README.md) for installation and development.
 

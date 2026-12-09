@@ -41,7 +41,7 @@ Deno.test("check rejects empty terms and invalid configs", () => {
   for (const query of ["", " ", "yq\njq", "yq\rjq", "yq\0jq"]) {
     assertThrows(() => findShellPermissions('{"permissions":[]}', query));
   }
-  for (const source of ["{", "{}", '{"permissions":[{}]}']) {
+  for (const source of ["{", '{"permissions":null}', '{"permissions":[{}]}']) {
     assertThrows(() => findShellPermissions(source, "yq"));
   }
 });
