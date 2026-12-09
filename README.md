@@ -74,6 +74,54 @@ needed (for example, `brew install yamllint actionlint`).
 For `run-secure-js`'s allowed roots and policy configuration, see its
 [setup notes](packages/run-secure-js/README.md#safety-and-local-setup).
 
+### Recover from a failed reinstall
+
+If the installer cannot swap in the new source tree, it tries to restore the
+previous one. If it fails later, the new tree may already be in place while the
+skill, launchers, or policy are only partly updated.
+
+1. Fix the cause shown in the installer error, then rerun
+   `mise exec -- deno task install` from the checkout. Use the same root flags
+   again if you intended to replace the runner policy; without flags, a policy
+   already on disk is kept.
+2. If `~/.local/share/agent-utility-kit` is missing and a known-good
+   `~/.local/share/agent-utility-kit.previous-<id>` remains, you can rename that
+   directory back to `agent-utility-kit` before retrying. This only restores the
+   source tree and cache. If the main directory exists, leave it in place and
+   retry the installer rather than merging the two trees.
+3. After a successful reinstall, verify that the commands you use work, then
+   remove any leftover `agent-utility-kit.previous-<id>` directories from that
+   failed attempt. The installer does not clean up older leftovers on a retry.
+
+If the installer says the toolkit was installed but the OpenCode config was not
+updated, the commands are already installed. Fix the config error and follow the
+printed guidance to register the instructions manually.
+
+### Uninstall
+
+Remove these paths if they belong to your toolkit installation:
+
+- `~/.local/bin/oc-perms`, `~/.local/bin/safe-find`, and
+  `~/.local/bin/run-secure-js`. Toolkit launchers contain the line
+  `# agent-utility-kit managed launcher`.
+- `~/.local/share/agent-utility-kit/`, including the source, cache, and
+  installed instructions. The directory contains an `installation.json` whose
+  `toolkit` field is `agent-utility-kit`.
+- `~/.agents/skills/run-secure-js/`, if it contains the toolkit's
+  `.agent-utility-kit-managed` marker.
+
+If you registered toolkit instructions in OpenCode, edit the global
+`opencode.jsonc` or `opencode.json` where you registered them. The directory is
+`$XDG_CONFIG_HOME/opencode` or, by default, `~/.config/opencode`. Remove only
+the entry pointing to `~/.local/share/agent-utility-kit/instructions.md`
+(usually stored as an absolute path) from the `instructions` array. Keep your
+other instructions and settings. Leave the shared launcher and skill parent
+directories in place.
+
+Optionally remove `~/.config/agent-utility-kit/run-secure-js.sh` to discard the
+local runner policy, and remove its parent directory if empty. Leave the policy
+in place if you want a future reinstall to reuse your settings.
+
 ## Development
 
 Use the runtime selected in [`mise.toml`](mise.toml):
