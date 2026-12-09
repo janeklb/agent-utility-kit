@@ -4,6 +4,14 @@ Local command-line utilities for AI coding agents, with optional OpenCode
 integration. Currently supports macOS. Installation and development use
 [mise](https://mise.jdx.dev/); installed commands do not require Deno on `PATH`.
 
+## Compatibility
+
+The toolkit does not promise a stable API. Commands, configuration, and the
+installation layout may change between releases. Each release with breaking
+changes will be marked as breaking and link to manual migration instructions in
+`docs/breaking-changes/<version>.md`, named for that release version. Uninstall
+and migration are manual for now.
+
 ## Installation
 
 From this checkout:
@@ -20,19 +28,21 @@ mise exec -- deno task install --allow-run-secure-js-root /path/to/checkouts
 ```
 
 Repeat `--allow-run-secure-js-root` for multiple roots. Explicit flags
-regenerate `~/.config/agent-utility-kit/run-secure-js.sh`, replacing previous
-roots and manual customizations with home descendants plus exactly the supplied
-roots. Without flags, an existing policy is preserved unchanged; a new policy
-allows home descendants and this checkout.
+regenerate the local runner policy, replacing previous roots and manual
+customizations with home descendants plus exactly the supplied roots. Without
+flags, an existing policy is preserved unchanged; a new policy allows home
+descendants and this checkout.
 
-The installer creates:
+### Installed files
 
-- `~/.local/bin/`: command launchers bound to the selected Deno executable.
+- `~/.local/bin/`: `oc-perms`, `safe-find`, and `run-secure-js` launchers bound
+  to the selected Deno executable. Each contains a toolkit managed-launcher
+  marker.
 - `~/.local/share/agent-utility-kit/`: installed source files and cached
   dependencies. Includes a managed copy of [`instructions.md`](instructions.md)
-  containing short agent guidance, refreshed on reinstall.
-- `~/.config/agent-utility-kit/`: machine-local security settings, preserved on
-  reinstall unless root flags explicitly request a policy replacement.
+  and an `installation.json` identifying the toolkit.
+- `~/.config/agent-utility-kit/run-secure-js.sh`: local runner policy, preserved
+  on reinstall unless root flags explicitly request a replacement.
 - `~/.agents/skills/run-secure-js/`: a standalone copy of the runner's agent
   skill, refreshed on reinstall without depending on this checkout.
 
@@ -73,6 +83,39 @@ needed (for example, `brew install yamllint actionlint`).
 
 For `run-secure-js`'s allowed roots and policy configuration, see its
 [setup notes](packages/run-secure-js/README.md#safety-and-local-setup).
+
+### Recover from a failed reinstall
+
+If the installer cannot swap in the new source tree, it tries to restore the
+previous one. If it fails later, the new tree may already be in place while the
+skill, launchers, or policy are only partly updated.
+
+1. Fix the cause shown in the installer error, then rerun
+   `mise exec -- deno task install` from the checkout. Use the same root flags
+   again if you intended to replace the runner policy; without flags, a policy
+   already on disk is kept.
+2. If the [installed source directory](#installed-files) is missing and a
+   known-good sibling with a `.previous-<id>` suffix remains, you can rename it
+   back to the original name before retrying. This only restores the source tree
+   and cache. If the main directory exists, leave it in place and retry the
+   installer rather than merging the two trees.
+3. After a successful reinstall, verify that the commands you use work, then
+   remove any leftover previous source trees from that failed attempt.
+
+If the installer says the toolkit was installed but the OpenCode config was not
+updated, the commands are already installed. Fix the config error and follow the
+printed guidance to register the instructions manually.
+
+### Uninstall
+
+Use the [installed files list](#installed-files) to locate and remove the
+toolkit's launchers, source directory, and managed skill copy. Leave shared
+parent directories and unrelated files in place. Keep the local runner policy if
+you want to reuse it on reinstall, or remove it to discard those settings.
+
+If you registered the toolkit's instructions in OpenCode, remove just the entry
+for the installed copy of `instructions.md` from the global config's
+`instructions` array. Keep your other instructions and settings.
 
 ## Development
 
