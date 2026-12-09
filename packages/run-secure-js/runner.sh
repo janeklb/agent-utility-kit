@@ -40,7 +40,7 @@ temporary_root="$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)"
 temporary_root="$(/bin/realpath "$temporary_root")"
 scratch_parent="$temporary_root/opencode"
 if [[ "$cwd" = *,* || "$scratch_parent" = *,* ]]; then
-  fail "Comma in working or scratch path (cwd: $cwd; scratch parent: $scratch_parent). Exiting as a deliberately lazy short-circuit to simplify the code instead of escaping Deno permission lists."
+  fail "Comma in working or scratch path (cwd: $cwd; scratch parent: $scratch_parent). Deno uses commas to separate paths in permission lists."
 fi
 [[ ! -L "$scratch_parent" ]] || fail "Scratch parent must not be a symlink: $scratch_parent"
 /bin/mkdir -p "$scratch_parent"

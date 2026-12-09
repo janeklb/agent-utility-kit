@@ -81,8 +81,10 @@ Installation does not install `yamllint` or `actionlint`, change OpenCode
 permissions, or enable automatic approval. Install those tools separately when
 needed (for example, `brew install yamllint actionlint`).
 
-For `run-secure-js`'s allowed roots and policy configuration, see its
-[setup notes](packages/run-secure-js/README.md#safety-and-local-setup).
+`run-secure-js` uses Deno permissions and does not provide OS-level filesystem
+isolation. A readable symlink can expose files outside the allowed paths. See
+the
+[safety and setup notes](packages/run-secure-js/README.md#safety-and-local-setup).
 
 ### Recover from a failed reinstall
 

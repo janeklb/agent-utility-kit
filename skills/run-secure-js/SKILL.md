@@ -15,6 +15,9 @@ directory, supplied as `Deno.args[0]`. All generated files go in scratch. The
 working directory is read-only. Network, environment access, subprocesses, and
 remote/npm imports are unavailable inside the runner.
 
+Deno permissions do not provide OS-level filesystem isolation. A readable
+symlink can expose files outside the allowed paths. Run only scripts you trust.
+
 1. Select a working directory within the configured allowed roots. The home
    directory itself and its ancestors are rejected; arbitrary temporary
    directories may also be outside allowed roots.
