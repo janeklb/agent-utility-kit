@@ -21,10 +21,11 @@ mise install
 mise exec -- deno task install
 ```
 
-To configure `run-secure-js` checkout roots on installation or reinstall:
+To configure allowed roots for `run-secure-js` on installation or reinstall,
+pass an existing directory where you keep your projects, such as `~/code`:
 
 ```sh
-mise exec -- deno task install --allow-run-secure-js-root /path/to/checkouts
+mise exec -- deno task install --allow-run-secure-js-root "$HOME/code"
 ```
 
 Repeat `--allow-run-secure-js-root` for multiple roots. Explicit flags
