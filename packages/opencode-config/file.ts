@@ -13,6 +13,7 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 
 export type ConfigPreview = Readonly<{ path: string; candidate: string }>;
+type ConfigReview = boolean | { backup: boolean };
 
 async function statIfExists(path: string) {
   try {
@@ -21,6 +22,13 @@ async function statIfExists(path: string) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
+}
+
+export async function globalConfigPath(configHome: string) {
+  const directory = join(configHome, "opencode");
+  const jsonc = join(directory, "opencode.jsonc");
+  const json = join(directory, "opencode.json");
+  return !await statIfExists(jsonc) && await statIfExists(json) ? json : jsonc;
 }
 
 // Capture the original once; update owns staging, review, verification and cleanup.
@@ -59,7 +67,8 @@ export async function openConfig(path: string, initialSource?: string) {
     source,
     async update(
       text: string,
-      review: (files: ConfigPreview) => boolean | Promise<boolean> = () => true,
+      review: (files: ConfigPreview) => ConfigReview | Promise<ConfigReview> =
+        () => true,
     ): Promise<{ applied: boolean; backup?: string }> {
       if (text === source) return { applied: false };
       await checkOriginal();
@@ -72,7 +81,8 @@ export async function openConfig(path: string, initialSource?: string) {
         if (await readFile(candidate, "utf8") !== text) {
           throw new Error("Candidate verification failed.");
         }
-        if (!await review({ path, candidate })) return { applied: false };
+        const decision = await review({ path, candidate });
+        if (!decision) return { applied: false };
         await checkOriginal();
         const now = await lstat(candidate);
         if (
@@ -84,7 +94,7 @@ export async function openConfig(path: string, initialSource?: string) {
           );
         }
         let backup: string | undefined;
-        if (original) {
+        if (original && (decision === true || decision.backup)) {
           backup = `${path}.backup-${
             new Date().toISOString().replace(/[:.]/g, "-")
           }-${randomUUID()}`;

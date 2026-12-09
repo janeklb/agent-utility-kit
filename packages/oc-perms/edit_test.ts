@@ -56,13 +56,26 @@ Deno.test("escaped quotes and backslashes", () => {
     resource,
   );
 });
-Deno.test("reject malformed, missing, duplicate, or non-array permissions", () => {
+Deno.test("insert missing permissions without rewriting other properties or comments", () => {
+  const source = '{\r\n\t"other": { "keep": 1, }, // tail\r\n}\r\n';
+  assertEquals(
+    addPermission(source, "allow", pattern).text,
+    source.replace(
+      "\r\n}",
+      `\r\n\t"permissions": [{ "action": "shell", "resource": "${pattern}", "effect": "allow" }],\r\n}`,
+    ),
+  );
+  assertEquals(JSON.parse(addPermission("{}", "allow", pattern).text), {
+    permissions: [{ action: "shell", resource: pattern, effect: "allow" }],
+  });
+});
+Deno.test("reject malformed, duplicate, or non-array permissions", () => {
   for (
     const source of [
       "{",
-      "{}",
       "[]",
       '{"permissions":{}}',
+      '{"permissions":null}',
       '{"permissions":[],"permissions":[]}',
       '{"permissions":[{}]}',
       '{"permissions":[{"action":"shell","action":"read","resource":"*","effect":"allow"}]}',

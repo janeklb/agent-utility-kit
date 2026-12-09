@@ -143,6 +143,7 @@ Deno.test("cleanup surgically removes entries while retaining surrounding JSONC 
 Deno.test("cleanup leaves already clean configurations byte-for-byte unchanged", () => {
   for (
     const source of [
+      "{}",
       '{"permissions":[]}',
       '{"permissions":[/* keep */]}',
       JSON.stringify({
@@ -161,7 +162,7 @@ Deno.test("cleanup leaves already clean configurations byte-for-byte unchanged",
       findings: [],
     });
   }
-  for (const source of ["{", "{}", '{"permissions":[{}]}']) {
+  for (const source of ["{", '{"permissions":null}', '{"permissions":[{}]}']) {
     assertThrows(() => cleanupPermissions(source));
   }
 });

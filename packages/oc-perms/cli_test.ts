@@ -2,10 +2,69 @@ import { assert, assertEquals, assertMatch } from "@std/assert";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "jsonc-parser";
+import { registerInstructions } from "../../installer/opencode.ts";
 import { withInstaller } from "../../installer/test_helpers.ts";
 
 const pattern = "gh run view *";
 const original = '{\n  "permissions": [], // keep\n}\n';
+
+Deno.test("installed oc-perms handles a fresh installer config and JSON-only configs", () =>
+  withInstaller(async ({ home, bin, data, install }) => {
+    const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+    const installed = await install();
+    assertEquals(installed.code, 0, text(installed.stderr));
+    const configHome = join(home, ".config");
+    const directory = join(configHome, "opencode");
+    const jsonc = join(directory, "opencode.jsonc");
+    const json = join(directory, "opencode.json");
+    const instructions = join(data, "instructions.md");
+    await registerInstructions(home, configHome, instructions, () => true);
+
+    const run = async (...args: string[]) => {
+      const result = await new Deno.Command("/bin/sh", {
+        args: [join(bin, "oc-perms"), ...args],
+        clearEnv: true,
+        env: { HOME: home, PATH: "/usr/bin:/bin" },
+        stdin: "null",
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      assertEquals(result.code, 0, text(result.stderr));
+      return text(result.stdout);
+    };
+
+    const fresh = await readFile(jsonc, "utf8");
+    assertMatch(await run("check", "gh"), /No matching shell permissions/);
+    assertMatch(await run("--yes", "cleanup"), /no changes made/);
+    assertMatch(await run("--dry-run", "allow", pattern), /\+.*"permissions"/);
+    assertEquals(await readFile(jsonc, "utf8"), fresh);
+    assertEquals(await readdir(directory), ["opencode.jsonc"]);
+
+    const rule = { action: "shell", resource: pattern, effect: "allow" };
+    const jsonSource = '{"model":"example"}\n';
+    await writeFile(json, jsonSource);
+    await run("--yes", "allow", pattern);
+    assertEquals(JSON.parse(await readFile(jsonc, "utf8")), {
+      ...JSON.parse(fresh),
+      permissions: [rule],
+    });
+    assertEquals(await readFile(json, "utf8"), jsonSource);
+    assertMatch(
+      await run("--config", json, "check", "gh"),
+      /No matching shell permissions/,
+    );
+
+    await Deno.remove(jsonc);
+    assertMatch(
+      await run("--yes", "allow", pattern),
+      /Updated .*opencode\.json/,
+    );
+    assertEquals(JSON.parse(await readFile(json, "utf8")), {
+      model: "example",
+      permissions: [rule],
+    });
+    assertEquals(JSON.parse(await run("check", "gh")), rule);
+  }));
 
 Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", () =>
   withInstaller(async ({ home, bin, checkout, install }) => {
@@ -60,10 +119,12 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
       permissions: [confirmationRule, confirmationRule],
     });
     for (
-      const [command, answer] of [["allow", "n"], ["allow", "y"], [
-        "cleanup",
-        "n",
-      ], ["cleanup", "y"]]
+      const [command, answer, backupAnswer] of [
+        ["allow", "n"],
+        ["allow", "y", ""],
+        ["cleanup", "n"],
+        ["cleanup", "y", "y"],
+      ]
     ) {
       const initial = command === "cleanup" ? duplicates : original;
       await writeFile(config, initial);
@@ -95,6 +156,7 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
         const stderr = new Response(child.stderr).text();
         let output = "";
         let answered = false;
+        let answeredBackup = false;
         try {
           for await (const chunk of child.stdout) {
             output += text(chunk);
@@ -122,6 +184,11 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
               await writer.write(new TextEncoder().encode(`${answer}\n`));
               answered = true;
             }
+            if (!answeredBackup && output.includes("Create a backup? [y/N]")) {
+              assert(backupAnswer !== undefined, output);
+              await writer.write(new TextEncoder().encode(`${backupAnswer}\n`));
+              answeredBackup = true;
+            }
           }
         } finally {
           await writer.close();
@@ -130,6 +197,7 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
         const status = await child.status;
         assertEquals(status.code, 0, output + await stderr);
         assert(answered, output);
+        assertEquals(answeredBackup, answer === "y");
         const afterConfirmation = (await readdir(directory)).sort();
         assert(
           !afterConfirmation.some((name) => name.startsWith(".oc-perms-")),
@@ -144,6 +212,19 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
             parse(await readFile(config, "utf8")).permissions,
             [confirmationRule],
           );
+          if (backupAnswer === "y") {
+            assertMatch(output, /Backup:/);
+            const added = afterConfirmation.filter((name) =>
+              !beforeConfirmation.includes(name)
+            );
+            assertEquals(added.length, 1);
+            assertEquals(
+              await readFile(join(directory, added[0]), "utf8"),
+              initial,
+            );
+          } else {
+            assertEquals(afterConfirmation, beforeConfirmation);
+          }
         }
       } finally {
         clearTimeout(timeout);
@@ -218,15 +299,7 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
     assertEquals(parse(await readFile(config, "utf8")).permissions, [
       { action: "shell", resource: "*", effect: "deny" },
     ]);
-    const afterCleanup = (await readdir(directory)).sort();
-    const backups = afterCleanup.filter((name) =>
-      !beforeCleanup.includes(name)
-    );
-    assertEquals(backups.length, 1);
-    assertEquals(
-      await readFile(join(directory, backups[0]), "utf8"),
-      overridden,
-    );
+    assertEquals((await readdir(directory)).sort(), beforeCleanup);
     const alreadyClean = await run("cleanup");
     assertEquals(alreadyClean.code, 0, text(alreadyClean.stderr));
     assertMatch(
@@ -234,5 +307,5 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
       /No duplicate or redundant shell rules/,
     );
     assertEquals(text(alreadyClean.stdout).includes("to remove:"), false);
-    assertEquals((await readdir(directory)).sort(), afterCleanup);
+    assertEquals((await readdir(directory)).sort(), beforeCleanup);
   }));

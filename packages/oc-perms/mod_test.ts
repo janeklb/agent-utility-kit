@@ -1,10 +1,4 @@
-import {
-  assert,
-  assertEquals,
-  assertMatch,
-  assertRejects,
-  assertThrows,
-} from "@std/assert";
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { chmod, lstat, readdir, readFile, writeFile } from "node:fs/promises";
 import { parse } from "jsonc-parser";
 import { addPermission } from "./edit.ts";
@@ -74,7 +68,7 @@ Deno.test("check and cleanup arguments", () => {
   ) assertThrows(() => parseArgs(args));
 });
 
-Deno.test("CLI previews a staged edit and applies it with a verified backup", () =>
+Deno.test("CLI previews a staged edit and applies it without a backup with --yes", () =>
   withConfig(async (config, scratch) => {
     await chmod(config, 0o640);
     const before = await readdir(scratch);
@@ -92,14 +86,7 @@ Deno.test("CLI previews a staged edit and applies it with a verified backup", ()
       },
     );
     assertEquals(previews, 1);
-    const added = (await readdir(scratch)).filter((name) =>
-      !before.includes(name)
-    );
-    assertEquals(added.length, 1);
-    assertMatch(added[0], /\.backup-/);
-    const backup = `${scratch}/${added[0]}`;
-    assertEquals(await readFile(backup, "utf8"), original);
-    assertEquals((await lstat(backup)).mode & 0o777, 0o600);
+    assertEquals(await readdir(scratch), before);
     assertEquals((await lstat(config)).mode & 0o777, 0o640);
     assertEquals(await readFile(config, "utf8"), expected);
   }));

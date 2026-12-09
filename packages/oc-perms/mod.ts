@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
-import { type ConfigPreview, openConfig } from "../opencode-config/file.ts";
+import {
+  type ConfigPreview,
+  globalConfigPath,
+  openConfig,
+} from "../opencode-config/file.ts";
 import {
   addPermission,
   cleanupPermissions,
@@ -19,11 +23,11 @@ Manage global shell permissions, preserving existing JSONC text.
   ask|allow|deny Append a shell rule. Quote wildcards.
   check          List whole-word, case-sensitive literal matches as JSON lines
   cleanup        Remove duplicate and provably shadowed shell rules
-Changes preview a diff, then ask before saving. Check never writes files and
-searches configured patterns, not effective permissions.
+Changes preview a diff, then ask before saving and offer an optional backup.
+Check never writes files and searches configured patterns, not effective permissions.
   --dry-run      Preview only; never change the configuration
-  --yes          Apply without interactive confirmation (still shows the diff)
-  --config PATH  Use another existing JSONC file
+  --yes          Show the diff and apply without prompting or making a backup
+  --config PATH  Use another existing JSON or JSONC file
   --help         Show this help
 `;
 
@@ -74,14 +78,6 @@ export function parseArgs(args: string[]) {
   return { ...options, command, resource: positionals[1] };
 }
 
-function defaultConfigPath() {
-  return join(
-    process.env.XDG_CONFIG_HOME || join(homedir(), ".config"),
-    "opencode",
-    "opencode.jsonc",
-  );
-}
-
 function showDiff(prepared: ConfigPreview) {
   const diff = new Deno.Command("/usr/bin/diff", {
     args: [
@@ -116,7 +112,9 @@ export async function main(
     console.log(usage);
     return;
   }
-  const config = options.config ?? defaultConfigPath();
+  const config = options.config ?? await globalConfigPath(
+    process.env.XDG_CONFIG_HOME || join(homedir(), ".config"),
+  );
   if (options.command === "check") {
     const rules = findShellPermissions(
       await readFile(config, "utf8"),
@@ -157,34 +155,34 @@ export async function main(
       console.log("Dry run; no changes made.");
       return false;
     }
-    if (!options.yes) {
-      if (!process.stdin.isTTY || !process.stdout.isTTY) {
-        throw new Error(
-          "Interactive confirmation requires a terminal; use --dry-run or --yes.",
-        );
-      }
-      const prompt = createInterface({
-        input: process.stdin,
-        output: process.stdout,
-      });
-      let answer;
-      try {
-        answer = await prompt.question(
-          options.command === "cleanup"
-            ? "Apply this permission cleanup? [y/N] "
-            : "Apply this global permission? [y/N] ",
-        );
-      } finally {
-        prompt.close();
-      }
+    if (options.yes) return { backup: false };
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+      throw new Error(
+        "Interactive confirmation requires a terminal; use --dry-run or --yes.",
+      );
+    }
+    const prompt = createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+    try {
+      const answer = await prompt.question(
+        options.command === "cleanup"
+          ? "Apply this permission cleanup? [y/N] "
+          : "Apply this global permission? [y/N] ",
+      );
       if (!/^y(es)?$/i.test(answer.trim())) {
         console.log("Cancelled; no changes made.");
         return false;
       }
+      const backup = await prompt.question("Create a backup? [y/N] ");
+      return { backup: /^y(es)?$/i.test(backup.trim()) };
+    } finally {
+      prompt.close();
     }
-    return true;
   });
   if (result.applied) {
-    console.log(`Updated ${file.path}\nBackup: ${result.backup}`);
+    console.log(`Updated ${file.path}`);
+    if (result.backup) console.log(`Backup: ${result.backup}`);
   }
 }
