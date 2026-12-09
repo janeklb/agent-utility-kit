@@ -6,7 +6,7 @@ export const commands = [
   "run-secure-js",
 ] as const;
 type Command = typeof commands[number];
-export const launcherMarker = "# ai-toolkit managed launcher";
+export const launcherMarker = "# agent-utility-kit managed launcher";
 
 function quote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
@@ -49,7 +49,7 @@ ${launcherMarker}
 set -eu
 deno_binary=${quote(deno)}
 if [ ! -x "$deno_binary" ]; then
-  printf '%s\\n' 'ai-toolkit: Installed Deno runtime is missing; rerun mise exec -- deno task install from the checkout.' >&2
+  printf '%s\\n' 'agent-utility-kit: Installed Deno runtime is missing; rerun mise exec -- deno task install from the checkout.' >&2
   exit 77
 fi
 `;

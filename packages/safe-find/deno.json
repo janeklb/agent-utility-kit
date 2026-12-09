@@ -1,5 +1,5 @@
 {
-  "name": "@ai-toolkit/safe-find",
+  "name": "@agent-utility-kit/safe-find",
   "exports": "./mod.ts",
   "publish": false
 }

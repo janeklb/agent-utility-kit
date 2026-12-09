@@ -26,7 +26,7 @@ async function install(args: string[]) {
     console.log(usage);
     return;
   }
-  assert(Deno.build.os === "darwin", "ai-toolkit requires macOS.");
+  assert(Deno.build.os === "darwin", "agent-utility-kit requires macOS.");
   const roots: string[] = [];
   for (let i = 0; i < args.length; i++) {
     assert(
@@ -45,8 +45,8 @@ async function install(args: string[]) {
   assert(home !== "/", "HOME must name a user directory.");
   const deno = await Deno.realPath(Deno.execPath());
   const bin = join(home, ".local/bin");
-  const data = join(home, ".local/share/ai-toolkit");
-  const policy = join(home, ".config/ai-toolkit/run-secure-js.sh");
+  const data = join(home, ".local/share/agent-utility-kit");
+  const policy = join(home, ".config/agent-utility-kit/run-secure-js.sh");
   const skill = join(home, ".agents/skills/run-secure-js");
   const existingSkill = await checkSkillDestination(skill);
   const existingPolicy = await lstatIfExists(policy);
@@ -67,7 +67,7 @@ async function install(args: string[]) {
       const state = JSON.parse(
         await Deno.readTextFile(join(data, "installation.json")),
       );
-      managed = state.toolkit === "ai-toolkit" && state.version === 1;
+      managed = state.toolkit === "agent-utility-kit" && state.version === 1;
     } catch (error) {
       if (
         !(error instanceof Deno.errors.NotFound) &&
@@ -93,7 +93,7 @@ async function install(args: string[]) {
   await Deno.mkdir(dirname(data), { recursive: true });
   const stage = await Deno.makeTempDir({
     dir: dirname(data),
-    prefix: ".ai-toolkit-install-",
+    prefix: ".agent-utility-kit-install-",
   });
   const pending: { temp: string; path: string }[] = [];
   let previous: string | undefined;
@@ -136,14 +136,18 @@ async function install(args: string[]) {
     }
     await Deno.writeTextFile(
       join(stage, "installation.json"),
-      JSON.stringify({ toolkit: "ai-toolkit", version: 1, deno }, null, 2) +
+      JSON.stringify(
+        { toolkit: "agent-utility-kit", version: 1, deno },
+        null,
+        2,
+      ) +
         "\n",
     );
 
     await Deno.mkdir(dirname(skill), { recursive: true });
     skillStage = await Deno.makeTempDir({
       dir: dirname(skill),
-      prefix: ".ai-toolkit-skill-",
+      prefix: ".agent-utility-kit-skill-",
     });
     await copySkillFiles(join(source, "skills/run-secure-js"), skillStage);
     await Deno.writeTextFile(join(skillStage, skillMarker), skillMarkerText);
@@ -152,7 +156,7 @@ async function install(args: string[]) {
       await Deno.mkdir(dirname(path), { recursive: true });
       const temp = await Deno.makeTempFile({
         dir: dirname(path),
-        prefix: ".ai-toolkit-launcher-",
+        prefix: ".agent-utility-kit-launcher-",
       });
       pending.push({ temp, path });
       await Deno.writeTextFile(temp, text);
@@ -168,7 +172,7 @@ async function install(args: string[]) {
       ];
       const temp = await Deno.makeTempFile({
         dir: dirname(policy),
-        prefix: ".ai-toolkit-policy-",
+        prefix: ".agent-utility-kit-policy-",
       });
       pending.push({ temp, path: policy });
       await Deno.writeTextFile(temp, renderPolicy(home, allowed));
@@ -229,7 +233,7 @@ if (import.meta.main) {
     await install(Deno.args);
   } catch (error) {
     console.error(
-      `ai-toolkit install: ${
+      `agent-utility-kit install: ${
         error instanceof Error ? error.message : String(error)
       }`,
     );

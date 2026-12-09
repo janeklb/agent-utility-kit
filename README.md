@@ -1,6 +1,7 @@
-# ai-toolkit
+# agent-utility-kit
 
-Local AI-agent utilities for macOS. Installation and development use
+Local command-line utilities for AI coding agents, with optional OpenCode
+integration. Currently supports macOS. Installation and development use
 [mise](https://mise.jdx.dev/); installed commands do not require Deno on `PATH`.
 
 ## Installation
@@ -19,18 +20,18 @@ mise exec -- deno task install --allow-run-secure-js-root /path/to/checkouts
 ```
 
 Repeat `--allow-run-secure-js-root` for multiple roots. Explicit flags
-regenerate `~/.config/ai-toolkit/run-secure-js.sh`, replacing previous roots and
-manual customizations with home descendants plus exactly the supplied roots.
-Without flags, an existing policy is preserved unchanged; a new policy allows
-home descendants and this checkout.
+regenerate `~/.config/agent-utility-kit/run-secure-js.sh`, replacing previous
+roots and manual customizations with home descendants plus exactly the supplied
+roots. Without flags, an existing policy is preserved unchanged; a new policy
+allows home descendants and this checkout.
 
 The installer creates:
 
 - `~/.local/bin/`: command launchers bound to the selected Deno executable.
-- `~/.local/share/ai-toolkit/`: installed source files and cached dependencies.
-  Includes a managed copy of [`instructions.md`](instructions.md) containing
-  short agent guidance, refreshed on reinstall.
-- `~/.config/ai-toolkit/`: machine-local security settings, preserved on
+- `~/.local/share/agent-utility-kit/`: installed source files and cached
+  dependencies. Includes a managed copy of [`instructions.md`](instructions.md)
+  containing short agent guidance, refreshed on reinstall.
+- `~/.config/agent-utility-kit/`: machine-local security settings, preserved on
   reinstall unless root flags explicitly request a policy replacement.
 - `~/.agents/skills/run-secure-js/`: a standalone copy of the runner's agent
   skill, refreshed on reinstall without depending on this checkout.
@@ -53,10 +54,10 @@ another Deno.
 
 Installation refuses unrelated command files, installation directories, and
 existing skill paths (including symlinks) not managed by the installer. Managed
-skill copies carry a `.ai-toolkit-managed` marker; reinstalling replaces the
-whole copy, including local edits, and removes obsolete skill files. It does not
-inspect or modify legacy commands in `~/bin` or OpenCode's scripts directory.
-After installation, an optional prompt offers to register the managed
+skill copies carry a `.agent-utility-kit-managed` marker; reinstalling replaces
+the whole copy, including local edits, and removes obsolete skill files. It does
+not inspect or modify legacy commands in `~/bin` or OpenCode's scripts
+directory. After installation, an optional prompt offers to register the managed
 instructions file in the global OpenCode config's `instructions` array. It uses
 `$XDG_CONFIG_HOME/opencode` (default `~/.config/opencode`), preferring an
 existing `opencode.jsonc`, otherwise `opencode.json`, or creating

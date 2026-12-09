@@ -116,5 +116,5 @@ export async function registerInstructions(
 
   const result = await config.update(candidate);
   if (result.backup) console.log(`OpenCode config backup: ${result.backup}`);
-  console.log(`Registered ai-toolkit instructions in ${path}`);
+  console.log(`Registered agent-utility-kit instructions in ${path}`);
 }

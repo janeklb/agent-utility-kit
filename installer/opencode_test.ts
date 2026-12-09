@@ -9,7 +9,7 @@ import { parse } from "jsonc-parser";
 import { addInstructions, registerInstructions } from "./opencode.ts";
 
 const home = "/Users/test";
-const instructions = `${home}/.local/share/ai-toolkit/instructions.md`;
+const instructions = `${home}/.local/share/agent-utility-kit/instructions.md`;
 
 Deno.test("instruction edits preserve comments, other settings and existing entries", () => {
   const source = `{
@@ -59,7 +59,7 @@ Deno.test("instruction edits support absent and empty arrays, JSON and CRLF", ()
 
 Deno.test("home-relative instruction registration is already satisfied", () => {
   const source =
-    '{"instructions":["~/.local/share/ai-toolkit/instructions.md"]}\n';
+    '{"instructions":["~/.local/share/agent-utility-kit/instructions.md"]}\n';
   assertEquals(addInstructions(source, instructions, home), source);
 });
 
@@ -79,7 +79,7 @@ async function withConfig(
   test: (directory: string, path: string) => Promise<void>,
 ) {
   const directory = await Deno.makeTempDir({
-    prefix: "ai-toolkit-opencode-test-",
+    prefix: "agent-utility-kit-opencode-test-",
   });
   try {
     await Deno.mkdir(join(directory, "opencode"));

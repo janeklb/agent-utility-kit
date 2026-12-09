@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { assert } from "@std/assert";
 
-export const skillMarker = ".ai-toolkit-managed";
-export const skillMarkerText = "ai-toolkit skill: run-secure-js\n";
+export const skillMarker = ".agent-utility-kit-managed";
+export const skillMarkerText = "agent-utility-kit skill: run-secure-js\n";
 
 export async function lstatIfExists(path: string) {
   try {

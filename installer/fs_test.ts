@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { checkSkillDestination, copySkillFiles } from "./fs.ts";
 
 Deno.test("skill destination checks accept only absent or installer-managed paths", async () => {
-  const root = await Deno.makeTempDir({ prefix: "ai-toolkit-skill-test-" });
+  const root = await Deno.makeTempDir({
+    prefix: "agent-utility-kit-skill-test-",
+  });
   try {
     const absent = join(root, "absent");
     assertEquals(await checkSkillDestination(absent), false);
@@ -11,8 +13,8 @@ Deno.test("skill destination checks accept only absent or installer-managed path
     const managed = join(root, "managed");
     await Deno.mkdir(managed);
     await Deno.writeTextFile(
-      join(managed, ".ai-toolkit-managed"),
-      "ai-toolkit skill: run-secure-js\n",
+      join(managed, ".agent-utility-kit-managed"),
+      "agent-utility-kit skill: run-secure-js\n",
     );
     assertEquals(await checkSkillDestination(managed), true);
 
@@ -35,12 +37,12 @@ Deno.test("skill destination checks accept only absent or installer-managed path
         await Deno.writeTextFile(join(path, "SKILL.md"), "user skill\n");
         if (kind === "marker symlink") {
           await Deno.symlink(
-            join(managed, ".ai-toolkit-managed"),
-            join(path, ".ai-toolkit-managed"),
+            join(managed, ".agent-utility-kit-managed"),
+            join(path, ".agent-utility-kit-managed"),
           );
         } else if (kind === "wrong marker") {
           await Deno.writeTextFile(
-            join(path, ".ai-toolkit-managed"),
+            join(path, ".agent-utility-kit-managed"),
             "unrelated\n",
           );
         }
@@ -69,7 +71,9 @@ Deno.test("skill destination checks accept only absent or installer-managed path
 });
 
 Deno.test("skill copying rejects symlinked directories and files", async () => {
-  const root = await Deno.makeTempDir({ prefix: "ai-toolkit-skill-test-" });
+  const root = await Deno.makeTempDir({
+    prefix: "agent-utility-kit-skill-test-",
+  });
   try {
     const source = join(root, "source");
     await Deno.mkdir(source);

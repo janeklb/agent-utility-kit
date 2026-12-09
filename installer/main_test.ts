@@ -209,8 +209,8 @@ Deno.test("installation filters package files, refreshes the skill and removes o
       "reference\n",
     );
     assertEquals(
-      await Deno.readTextFile(join(skill, ".ai-toolkit-managed")),
-      "ai-toolkit skill: run-secure-js\n",
+      await Deno.readTextFile(join(skill, ".agent-utility-kit-managed")),
+      "agent-utility-kit skill: run-secure-js\n",
     );
 
     await Deno.writeTextFile(
@@ -364,7 +364,7 @@ Deno.test("installer reports guard failures without assertion internals", () =>
       assertEquals(result.code, 1);
       assertMatch(
         text(result.stderr),
-        /ai-toolkit install: Usage: deno task install/,
+        /agent-utility-kit install: Usage: deno task install/,
       );
       assertNotMatch(text(result.stderr), /AssertionError/);
     }

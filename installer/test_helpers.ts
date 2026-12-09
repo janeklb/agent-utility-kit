@@ -26,7 +26,7 @@ async function copyTree(from: string, to: string) {
 
 export async function withInstaller(test: (fixture: Fixture) => Promise<void>) {
   const scratch = await Deno.makeTempDir({
-    prefix: "ai-toolkit-install-test-",
+    prefix: "agent-utility-kit-install-test-",
   });
   try {
     const home = join(scratch, "home with ' quotes");
@@ -42,8 +42,8 @@ export async function withInstaller(test: (fixture: Fixture) => Promise<void>) {
     await test({
       home,
       bin: join(home, ".local/bin"),
-      data: join(home, ".local/share/ai-toolkit"),
-      policy: join(home, ".config/ai-toolkit/run-secure-js.sh"),
+      data: join(home, ".local/share/agent-utility-kit"),
+      policy: join(home, ".config/agent-utility-kit/run-secure-js.sh"),
       checkout,
       install: async (args = [], runtime = Deno.execPath()) => {
         runtime = await Deno.realPath(runtime);

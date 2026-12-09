@@ -1,5 +1,5 @@
 {
-  "name": "@ai-toolkit/oc-perms",
+  "name": "@agent-utility-kit/oc-perms",
   "exports": "./mod.ts",
   "publish": false,
   "imports": {

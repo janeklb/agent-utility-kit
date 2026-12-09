@@ -65,9 +65,9 @@ The installed launcher binds to the Deno executable selected by
 `deno task install`. Reinstall to change the runtime; the runner never selects
 one from the caller's `PATH` or project configuration.
 
-Machine-specific policy lives in `~/.config/ai-toolkit/run-secure-js.sh`. First
-installation without root flags permits the user's home descendants and this
-checkout. To configure other roots on installation or reinstall:
+Machine-specific policy lives in `~/.config/agent-utility-kit/run-secure-js.sh`.
+First installation without root flags permits the user's home descendants and
+this checkout. To configure other roots on installation or reinstall:
 
 ```sh
 mise exec -- deno task install --allow-run-secure-js-root /path/to/checkouts
