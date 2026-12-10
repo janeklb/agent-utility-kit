@@ -293,8 +293,7 @@ Deno.test("explicit roots replace policy while flagless reinstalls preserve it",
     const args = [
       "--allow-run-secure-js-root",
       alias,
-      "--allow-run-secure-js-root",
-      secondRoot,
+      `--allow-run-secure-js-root=${secondRoot}`,
       "--allow-run-secure-js-root",
       firstRoot,
     ];
@@ -353,12 +352,17 @@ Deno.test("reinstallation rebuilds dependencies without copying the old cache", 
   }));
 
 Deno.test("installer reports guard failures without assertion internals", () =>
-  withInstaller(async ({ data, install }) => {
+  withInstaller(async ({ data, home, install }) => {
+    const help = await install(["--help"]);
+    assertEquals(help.code, 0, text(help.stderr));
+    assertMatch(text(help.stdout), /Usage: deno task install/);
     for (
       const args of [
         ["--unexpected"],
         ["--allow-run-secure-js-root"],
         ["--allow-run-secure-js-root", "--unexpected"],
+        ["--idea-backend-project-root="],
+        ["--idea-backend-project-root", home, `--idea-backend-project-root=${home}`],
       ]
     ) {
       const result = await install(args);
