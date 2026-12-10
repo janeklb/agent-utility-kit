@@ -13,6 +13,9 @@ Projects must be existing directories. Relative paths are resolved from the root
 configured with `--idea-backend-project-root` during installation. Arguments
 after the project are forwarded to `remote-dev-server.sh run`.
 
+`idea-backend` automatically trusts the project in the backend. Only use it with
+checkouts you trust: IntelliJ can run their build scripts without prompting.
+
 Every project gets separate IntelliJ settings, caches, and logs. Its instance
 directory includes a readable part of the project's name and a hash of its
 canonical path. On the first launch, the launcher asks the OS for a free

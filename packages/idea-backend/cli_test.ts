@@ -18,7 +18,7 @@ Deno.test("installed idea-backend resolves projects and isolates MCP instances",
     await Deno.writeTextFile(
       stub,
       `#!/bin/sh
-printf '%s\\n' "$@" "\${JAVA_TOOL_OPTIONS-}"
+printf '%s\\n' "$@" "\${JAVA_TOOL_OPTIONS-}" "\${REMOTE_DEV_TRUST_PROJECTS-}"
 `,
       { mode: 0o700 },
     );
@@ -56,7 +56,7 @@ printf '%s\\n' "$@" "\${JAVA_TOOL_OPTIONS-}"
     const files = new Map<string, string>();
     for (const [index, result] of results.entries()) {
       assertEquals(result.code, 0, text(result.stderr));
-      const [command, path, flag, value, options] = text(
+      const [command, path, flag, value, options, trustProjects] = text(
         result.stdout,
       ).split("\n");
       assertEquals([command, path, flag, value], [
@@ -64,6 +64,7 @@ printf '%s\\n' "$@" "\${JAVA_TOOL_OPTIONS-}"
         await Deno.realPath([project, other][index]),
         ...extraArgs,
       ]);
+      assertEquals(trustProjects, "1");
       const [, quotedProperties] = options.match(
         /-Didea\.properties\.file='(.+)' -Didea\.mcp\.server\.force\.enable=/,
       ) ?? [];

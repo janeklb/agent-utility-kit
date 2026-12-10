@@ -61,4 +61,4 @@ properties_option=$(printf '%s' "$properties_file" | /usr/bin/sed "s/'/'\"'\"'/g
 export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }-Didea.properties.file='$properties_option' -Didea.mcp.server.force.enable=true -Didea.mcp.server.force.port=$mcp_port"
 printf 'IntelliJ MCP endpoint: http://127.0.0.1:%s/stream\n' "$mcp_port" >&2
 
-exec "/Applications/IntelliJ IDEA.app/Contents/bin/remote-dev-server.sh" run "$project" "$@"
+REMOTE_DEV_TRUST_PROJECTS=1 exec "/Applications/IntelliJ IDEA.app/Contents/bin/remote-dev-server.sh" run "$project" "$@"
