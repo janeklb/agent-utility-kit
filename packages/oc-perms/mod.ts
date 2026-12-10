@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
+import { parseArgs as parseFlags } from "node:util";
 import { type ConfigPreview, globalConfigPath, openConfig } from "../opencode-config/file.ts";
 import { addPermission, cleanupPermissions, findShellPermissions } from "./edit.ts";
 
@@ -23,29 +24,19 @@ Check never writes files and searches configured patterns, not effective permiss
 `;
 
 export function parseArgs(args: string[]) {
-  const options: {
-    dryRun: boolean;
-    yes: boolean;
-    help?: boolean;
-    config?: string;
-  } = { dryRun: false, yes: false };
-  const positionals = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === "--") {
-      positionals.push(...args.slice(i + 1));
-      break;
-    }
-    if (arg === "--dry-run") options.dryRun = true;
-    else if (arg === "--yes") options.yes = true;
-    else if (arg === "--help" || arg === "-h") options.help = true;
-    else if (arg === "--config") {
-      if (!args[i + 1] || args[i + 1].startsWith("--")) {
-        throw new Error("--config requires a path.");
-      }
-      options.config = args[++i];
-    } else if (arg.startsWith("-")) throw new Error(`Unknown option: ${arg}`);
-    else positionals.push(arg);
+  const { values, positionals } = parseFlags({
+    args,
+    allowPositionals: true,
+    options: {
+      "dry-run": { type: "boolean" },
+      yes: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h" },
+      config: { type: "string", multiple: true },
+    },
+  });
+  const { "dry-run": dryRun = false, config: paths = [], ...options } = values;
+  if (paths.some((path) => !path || path.startsWith("--"))) {
+    throw new Error("--config requires a path.");
   }
   const command = positionals[0];
   if (!options.help) {
@@ -59,14 +50,14 @@ export function parseArgs(args: string[]) {
           : "Pass a command and exactly one quoted shell pattern or search term.",
       );
     }
-    if (command === "check" && (options.yes || options.dryRun)) {
+    if (command === "check" && (options.yes || dryRun)) {
       throw new Error("check is read-only; --yes and --dry-run do not apply.");
     }
   }
-  if (options.yes && options.dryRun) {
+  if (options.yes && dryRun) {
     throw new Error("Choose --yes or --dry-run, not both.");
   }
-  return { ...options, command, resource: positionals[1] };
+  return { ...options, dryRun, config: paths.at(-1), command, resource: positionals[1] };
 }
 
 function showDiff(prepared: ConfigPreview) {

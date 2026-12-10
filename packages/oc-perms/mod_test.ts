@@ -33,6 +33,11 @@ Deno.test("arguments and help", () => {
   );
   assertEquals(parseArgs(["deny", "--", "-command"]).resource, "-command");
   assertEquals(parseArgs(["--help"]).help, true);
+  assertEquals(parseArgs(["-h"]).help, true);
+  assertEquals(
+    parseArgs(["check", "0123", "--config", "old.jsonc", "--config=/a b/new.jsonc"]),
+    { command: "check", resource: "0123", dryRun: false, yes: false, config: "/a b/new.jsonc" },
+  );
   for (
     const args of [
       [],
@@ -40,6 +45,7 @@ Deno.test("arguments and help", () => {
       ["allow"],
       ["allow", "gh", "run"],
       ["--config"],
+      ["--config=", "--config=valid.jsonc", "allow", pattern],
       ["--unknown"],
       ["--yes", "--dry-run", "allow", pattern],
     ]
