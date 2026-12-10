@@ -165,10 +165,17 @@ Deno.test("installation filters package files, refreshes the skill and removes o
             "packages",
           ],
           packages: [
+            "idea-backend",
             "oc-perms",
             "opencode-config",
             "run-secure-js",
             "safe-find",
+          ],
+          "packages/idea-backend": [
+            "deno.json",
+            "opencode.ts",
+            "prepare.ts",
+            "runner.sh",
           ],
           "packages/oc-perms": [
             "cli.ts",

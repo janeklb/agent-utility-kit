@@ -4,6 +4,7 @@ export const commands = [
   "oc-perms",
   "safe-find",
   "run-secure-js",
+  "idea-backend",
 ] as const;
 type Command = typeof commands[number];
 export const launcherMarker = "# agent-utility-kit managed launcher";
@@ -12,7 +13,7 @@ function quote(value: string) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-function buildFlags(name: Exclude<Command, "run-secure-js">, data: string) {
+function buildFlags(name: "oc-perms" | "safe-find", data: string) {
   if (name === "safe-find") {
     return [
       "--no-config",
@@ -53,6 +54,18 @@ if [ ! -x "$deno_binary" ]; then
   exit 77
 fi
 `;
+  if (name === "idea-backend") {
+    const packagePath = join(data, "packages/idea-backend");
+    const instances = join(`${data}-state`, "idea-backends");
+    return `${header}export DENO_DIR=${quote(join(data, "cache"))}
+export DENO_NO_UPDATE_CHECK=1
+exec /bin/sh -p ${quote(join(packagePath, "runner.sh"))} ${
+      [deno, policy, instances, data].map(quote).join(
+        " ",
+      )
+    } "$@"
+`;
+  }
   if (name === "run-secure-js") {
     return `${header}export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 unset CDPATH
@@ -69,6 +82,12 @@ export DENO_NO_UPDATE_CHECK=1
 exec "$deno_binary" run --no-prompt --no-code-cache ${flags} ${
     quote(entrypoint)
   } "$@"
+`;
+}
+
+export function renderIdeaBackendPolicy(projectRoot: string) {
+  return `# Trusted shell policy for idea-backend. Keep it user-owned and private.
+project_root=${quote(projectRoot)}
 `;
 }
 
