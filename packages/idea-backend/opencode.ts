@@ -1,10 +1,5 @@
 import { basename, dirname, join } from "node:path";
-import {
-  getNodeValue,
-  type Node,
-  type ParseError,
-  parseTree,
-} from "jsonc-parser";
+import { getNodeValue, type Node, type ParseError, parseTree } from "jsonc-parser";
 import { globalConfigPath, openConfig } from "../opencode-config/file.ts";
 import { appendObjectProperty } from "../opencode-config/jsonc.ts";
 
@@ -44,8 +39,7 @@ export async function registerMcp(
   url: string,
   confirm: (message: string) => boolean | Promise<boolean> = (message) =>
     Deno.stdin.isTerminal() && globalThis.confirm(message),
-  readName: (message: string) => string | null = (message) =>
-    globalThis.prompt(message),
+  readName: (message: string) => string | null = (message) => globalThis.prompt(message),
 ) {
   const path = await globalConfigPath(configHome);
   const config = await openConfig(
@@ -66,8 +60,7 @@ export async function registerMcp(
     if (server?.type === "remote" && server.url === url) return;
   }
 
-  const label =
-    basename(projectPath).replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48) ||
+  const label = basename(projectPath).replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 48) ||
     "project";
   const prefix = `intellij-${label}`;
   let defaultName = prefix;

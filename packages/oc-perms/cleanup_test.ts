@@ -29,12 +29,8 @@ Deno.test("cleanup reports each removed rule and its later covering rule in orig
     permissions: [rule, deny, rule, later],
   }));
   assertEquals(result.findings, [
-    `permissions[0] (duplicate): ${
-      JSON.stringify(rule)
-    }\n  Covered by later permissions[2]: ${JSON.stringify(rule)}`,
-    `permissions[1] (redundant): ${
-      JSON.stringify(deny)
-    }\n  Covered by later permissions[3]: ${JSON.stringify(later)}`,
+    `permissions[0] (duplicate): ${JSON.stringify(rule)}\n  Covered by later permissions[2]: ${JSON.stringify(rule)}`,
+    `permissions[1] (redundant): ${JSON.stringify(deny)}\n  Covered by later permissions[3]: ${JSON.stringify(later)}`,
   ]);
   const broader = cleanupPermissions(JSON.stringify({
     permissions: [rule, shell("git *", "deny")],

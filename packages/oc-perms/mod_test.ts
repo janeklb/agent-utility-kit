@@ -173,9 +173,7 @@ Deno.test("CLI dry-run, apply, duplicate, candidate cleanup", () =>
     );
     assertEquals(previews, 2);
     assert(
-      !(await readdir(scratch)).some((name) =>
-        name.startsWith(".opencode-config-")
-      ),
+      !(await readdir(scratch)).some((name) => name.startsWith(".opencode-config-")),
     );
     const afterApply = (await readdir(scratch)).sort();
     await main(["--config", config, "--yes", "allow", pattern], () => {
@@ -220,9 +218,7 @@ Deno.test("failed preview leaves config unchanged and cleans candidate", () =>
     );
     assertEquals(await readFile(config, "utf8"), original);
     assert(
-      !(await readdir(scratch)).some((name) =>
-        name.startsWith(".opencode-config-")
-      ),
+      !(await readdir(scratch)).some((name) => name.startsWith(".opencode-config-")),
     );
   }));
 

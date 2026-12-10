@@ -1,13 +1,4 @@
-import {
-  chmod,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
@@ -67,8 +58,7 @@ export async function openConfig(path: string, initialSource?: string) {
     source,
     async update(
       text: string,
-      review: (files: ConfigPreview) => ConfigReview | Promise<ConfigReview> =
-        () => true,
+      review: (files: ConfigPreview) => ConfigReview | Promise<ConfigReview> = () => true,
     ): Promise<{ applied: boolean; backup?: string }> {
       if (text === source) return { applied: false };
       await checkOriginal();
@@ -95,9 +85,7 @@ export async function openConfig(path: string, initialSource?: string) {
         }
         let backup: string | undefined;
         if (original && (decision === true || decision.backup)) {
-          backup = `${path}.backup-${
-            new Date().toISOString().replace(/[:.]/g, "-")
-          }-${randomUUID()}`;
+          backup = `${path}.backup-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID()}`;
           await writeFile(backup, original, { mode: 0o600, flag: "wx" });
           if (!(await readFile(backup)).equals(original)) {
             throw new Error("Backup verification failed.");

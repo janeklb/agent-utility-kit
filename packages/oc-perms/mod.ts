@@ -3,19 +3,10 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import process from "node:process";
 import { createInterface } from "node:readline/promises";
-import {
-  type ConfigPreview,
-  globalConfigPath,
-  openConfig,
-} from "../opencode-config/file.ts";
-import {
-  addPermission,
-  cleanupPermissions,
-  findShellPermissions,
-} from "./edit.ts";
+import { type ConfigPreview, globalConfigPath, openConfig } from "../opencode-config/file.ts";
+import { addPermission, cleanupPermissions, findShellPermissions } from "./edit.ts";
 
-export const usage =
-  `Usage: oc-perms [--dry-run | --yes] [--config PATH] <ask|allow|deny> 'shell pattern'
+export const usage = `Usage: oc-perms [--dry-run | --yes] [--config PATH] <ask|allow|deny> 'shell pattern'
        oc-perms [--config PATH] check 'search term'
        oc-perms [--dry-run | --yes] [--config PATH] cleanup
 
@@ -125,10 +116,9 @@ export async function main(
     return;
   }
   const file = await openConfig(config);
-  const edit: ReturnType<typeof addPermission> & { findings?: string[] } =
-    options.command === "cleanup"
-      ? cleanupPermissions(file.source)
-      : addPermission(file.source, options.command, options.resource);
+  const edit: ReturnType<typeof addPermission> & { findings?: string[] } = options.command === "cleanup"
+    ? cleanupPermissions(file.source)
+    : addPermission(file.source, options.command, options.resource);
   if (!edit.changed) {
     console.log(
       options.command === "cleanup"

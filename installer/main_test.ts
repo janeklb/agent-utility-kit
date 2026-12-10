@@ -1,10 +1,4 @@
-import {
-  assert,
-  assertEquals,
-  assertMatch,
-  assertNotMatch,
-  assertRejects,
-} from "@std/assert";
+import { assert, assertEquals, assertMatch, assertNotMatch, assertRejects } from "@std/assert";
 import { dirname, join } from "node:path";
 import { renderPolicy } from "./scripts.ts";
 import { withInstaller } from "./test_helpers.ts";

@@ -41,12 +41,8 @@ function appendEntry(
   scanner.setPosition(last ? last.offset + last.length : container.offset + 1);
   const trailingComma = last && scanner.scan() === createScanner(",").scan();
   const entry = render({ indent, eol }) + (trailingComma ? "," : "");
-  const insertion = closingIndent === undefined
-    ? `${last ? " " : ""}${entry}`
-    : `${indent}${entry}${eol}`;
-  const position = closingIndent === undefined
-    ? close
-    : close - closingIndent.length;
+  const insertion = closingIndent === undefined ? `${last ? " " : ""}${entry}` : `${indent}${entry}${eol}`;
+  const position = closingIndent === undefined ? close : close - closingIndent.length;
   let text = source.slice(0, position) + insertion + source.slice(position);
   if (last && !trailingComma) {
     const end = last.offset + last.length;

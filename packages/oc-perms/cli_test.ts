@@ -214,9 +214,7 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
           );
           if (backupAnswer === "y") {
             assertMatch(output, /Backup:/);
-            const added = afterConfirmation.filter((name) =>
-              !beforeConfirmation.includes(name)
-            );
+            const added = afterConfirmation.filter((name) => !beforeConfirmation.includes(name));
             assertEquals(added.length, 1);
             assertEquals(
               await readFile(join(directory, added[0]), "utf8"),

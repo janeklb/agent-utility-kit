@@ -86,9 +86,7 @@ try {
     );
   } catch (error) {
     console.error(
-      `idea-backend: OpenCode configuration unchanged: ${
-        error instanceof Error ? error.message : error
-      }`,
+      `idea-backend: OpenCode configuration unchanged: ${error instanceof Error ? error.message : error}`,
     );
   }
 } catch (error) {

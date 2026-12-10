@@ -10,13 +10,7 @@ import {
   skillMarker,
   skillMarkerText,
 } from "./fs.ts";
-import {
-  commands,
-  launcherMarker,
-  renderIdeaBackendPolicy,
-  renderLauncher,
-  renderPolicy,
-} from "./scripts.ts";
+import { commands, launcherMarker, renderIdeaBackendPolicy, renderLauncher, renderPolicy } from "./scripts.ts";
 
 const source = fileURLToPath(new URL("../", import.meta.url));
 const usage =
@@ -157,9 +151,7 @@ async function install(args: string[]) {
     }).output();
     if (!cached.success) {
       throw new Error(
-        `Could not prepare dependencies:\n${
-          new TextDecoder().decode(cached.stderr)
-        }`,
+        `Could not prepare dependencies:\n${new TextDecoder().decode(cached.stderr)}`,
       );
     }
     await Deno.writeTextFile(
@@ -256,9 +248,7 @@ async function install(args: string[]) {
     console.warn(
       `Toolkit installed, but OpenCode config was not updated: ${
         error instanceof Error ? error.message : String(error)
-      }\nAdd ${
-        JSON.stringify(join(data, "instructions.md"))
-      } to your OpenCode "instructions" array manually.`,
+      }\nAdd ${JSON.stringify(join(data, "instructions.md"))} to your OpenCode "instructions" array manually.`,
     );
   }
 }
@@ -268,9 +258,7 @@ if (import.meta.main) {
     await install(Deno.args);
   } catch (error) {
     console.error(
-      `agent-utility-kit install: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      `agent-utility-kit install: ${error instanceof Error ? error.message : String(error)}`,
     );
     Deno.exitCode = 1;
   }

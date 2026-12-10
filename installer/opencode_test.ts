@@ -1,9 +1,4 @@
-import {
-  assertEquals,
-  assertMatch,
-  assertRejects,
-  assertThrows,
-} from "@std/assert";
+import { assertEquals, assertMatch, assertRejects, assertThrows } from "@std/assert";
 import { join } from "node:path";
 import { parse } from "jsonc-parser";
 import { addInstructions, registerInstructions } from "./opencode.ts";
@@ -58,8 +53,7 @@ Deno.test("instruction edits support absent and empty arrays, JSON and CRLF", ()
 });
 
 Deno.test("home-relative instruction registration is already satisfied", () => {
-  const source =
-    '{"instructions":["~/.local/share/agent-utility-kit/instructions.md"]}\n';
+  const source = '{"instructions":["~/.local/share/agent-utility-kit/instructions.md"]}\n';
   assertEquals(addInstructions(source, instructions, home), source);
 });
 
@@ -91,8 +85,7 @@ async function withConfig(
 
 Deno.test("registration requires consent and backs up a formatting-preserving update", () =>
   withConfig(async (directory, path) => {
-    const source =
-      '{\n  // personal\n  "instructions": ["~/personal.md"],\n  "model": "x"\n}\n';
+    const source = '{\n  // personal\n  "instructions": ["~/personal.md"],\n  "model": "x"\n}\n';
     await Deno.writeTextFile(path, source, { mode: 0o640 });
     await registerInstructions(home, directory, instructions, () => false);
     assertEquals(await Deno.readTextFile(path), source);

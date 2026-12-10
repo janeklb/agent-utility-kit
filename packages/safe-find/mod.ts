@@ -51,8 +51,7 @@ type FindRunner = (
   options: Deno.CommandOptions,
 ) => Pick<Deno.CommandOutput, "code" | "signal">;
 
-const runFind: FindRunner = (binary, options) =>
-  new Deno.Command(binary, options).outputSync();
+const runFind: FindRunner = (binary, options) => new Deno.Command(binary, options).outputSync();
 
 export function main(args: string[], run: FindRunner = runFind) {
   if (args.length === 1 && ["--help", "-h"].includes(args[0])) {

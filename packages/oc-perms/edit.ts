@@ -7,10 +7,7 @@ import {
   type ParseError,
   parseTree,
 } from "jsonc-parser";
-import {
-  appendArrayEntry,
-  appendObjectProperty,
-} from "../opencode-config/jsonc.ts";
+import { appendArrayEntry, appendObjectProperty } from "../opencode-config/jsonc.ts";
 
 // jsonc-parser declares SyntaxKind as an ambient const enum, which cannot be
 // imported under isolatedModules. Derive the comma token through its scanner.
@@ -22,9 +19,7 @@ function document(source: string) {
   if (errors.length || root?.type !== "object") {
     throw new Error("Expected a valid JSONC configuration object.");
   }
-  const properties = root.children!.filter((property) =>
-    property.children![0].value === "permissions"
-  );
+  const properties = root.children!.filter((property) => property.children![0].value === "permissions");
   const array = properties[0]?.children?.[1];
   if (properties.length > 1 || (array && array.type !== "array")) {
     throw new Error(
@@ -75,9 +70,7 @@ export function findShellPermissions(source: string, query: string) {
   }
   const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const word = new RegExp(`(^|\\W)${literal}(?=\\W|$)`);
-  return document(source).rules.filter((rule) =>
-    matchesShell(rule.action) && word.test(rule.resource)
-  );
+  return document(source).rules.filter((rule) => matchesShell(rule.action) && word.test(rule.resource));
 }
 
 // Prove coverage for exact patterns, the universal wildcard, and literal prefixes.
@@ -97,11 +90,7 @@ export function cleanupPermissions(source: string) {
   const findings: string[] = [];
   if (!array) return { text: source, changed: false, warnings: [], findings };
   // Preserve rules with unrecognized fields rather than guessing their semantics.
-  const plain = rules.map((rule) =>
-    Object.keys(rule).every((key) =>
-      ["action", "resource", "effect"].includes(key)
-    )
-  );
+  const plain = rules.map((rule) => Object.keys(rule).every((key) => ["action", "resource", "effect"].includes(key)));
   const removed = new Set<number>();
   for (const [i, rule] of rules.entries()) {
     if (rule.action !== "shell" || !plain[i]) continue;
@@ -114,12 +103,8 @@ export function cleanupPermissions(source: string) {
     const duplicate = rule.action === later.action &&
       rule.resource === later.resource && rule.effect === later.effect;
     findings.push(
-      `permissions[${i}] (${duplicate ? "duplicate" : "redundant"}): ${
-        JSON.stringify(rule)
-      }\n` +
-        `  Covered by later permissions[${coveredBy}]: ${
-          JSON.stringify(later)
-        }`,
+      `permissions[${i}] (${duplicate ? "duplicate" : "redundant"}): ${JSON.stringify(rule)}\n` +
+        `  Covered by later permissions[${coveredBy}]: ${JSON.stringify(later)}`,
     );
     removed.add(i);
   }
@@ -184,17 +169,15 @@ export function addPermission(
   // A later shell-compatible rule with a different effect may overlap the pattern.
   if (
     identical !== -1 &&
-    !rules.slice(identical + 1).some((r) =>
-      r.effect !== effect && matchesShell(r.action)
-    )
+    !rules.slice(identical + 1).some((r) => r.effect !== effect && matchesShell(r.action))
   ) {
     return { text: source, changed: false, warnings: [] };
   }
   const first = array?.children?.[0];
   const unit = source.match(/\n([\t ]+)"/)?.[1] ?? "  ";
-  const inlineRule = `{ "action": "shell", "resource": ${
-    JSON.stringify(resource)
-  }, "effect": ${JSON.stringify(effect)} }`;
+  const inlineRule = `{ "action": "shell", "resource": ${JSON.stringify(resource)}, "effect": ${
+    JSON.stringify(effect)
+  } }`;
   const text = !array
     ? appendObjectProperty(source, root, `"permissions": [${inlineRule}]`)
     : appendArrayEntry(source, array, ({ indent, eol }) => {
@@ -209,14 +192,11 @@ export function addPermission(
       const fieldIndent = (property && lineIndent(source, property.offset)) ??
         indent + unit;
       const finalProperty = first.children!.at(-1)!;
-      const innerComma =
-        nextToken(source, finalProperty.offset + finalProperty.length) ===
-          commaToken;
+      const innerComma = nextToken(source, finalProperty.offset + finalProperty.length) ===
+        commaToken;
       return `{${eol}${fieldIndent}"action": "shell",${eol}` +
         `${fieldIndent}"resource": ${JSON.stringify(resource)},${eol}` +
-        `${fieldIndent}"effect": ${JSON.stringify(effect)}${
-          innerComma ? "," : ""
-        }${eol}${indent}}`;
+        `${fieldIndent}"effect": ${JSON.stringify(effect)}${innerComma ? "," : ""}${eol}${indent}}`;
     });
   const candidate = document(text);
   if (
@@ -225,9 +205,7 @@ export function addPermission(
   ) {
     throw new Error("Candidate validation failed.");
   }
-  const warnings = rules.filter((r) =>
-    r.effect !== effect && matchesShell(r.action)
-  )
+  const warnings = rules.filter((r) => r.effect !== effect && matchesShell(r.action))
     .map((r) => `Earlier ${r.effect} rule: ${JSON.stringify(r.resource)}`);
   if (identical !== -1) {
     warnings.unshift(

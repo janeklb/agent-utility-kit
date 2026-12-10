@@ -146,9 +146,7 @@ Deno.test("updates refuse source content, mode, identity and link changes and de
         "Config changed",
       );
       assert(
-        !(await names(directory)).some((name) =>
-          name.startsWith(".opencode-config-") || name.includes(".backup-")
-        ),
+        !(await names(directory)).some((name) => name.startsWith(".opencode-config-") || name.includes(".backup-")),
       );
       if (change === "content") {
         assertEquals(await Deno.readTextFile(path), "{}");

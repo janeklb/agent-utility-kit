@@ -175,8 +175,7 @@ Deno.test("only rules after the last identical rule can require another append",
   assertEquals(result.warnings, []);
 });
 Deno.test("warnings include earlier allow rules when adding ask or deny", () => {
-  const source =
-    '{"permissions":[{"action":"shell","resource":"*","effect":"allow"}]}';
+  const source = '{"permissions":[{"action":"shell","resource":"*","effect":"allow"}]}';
   for (const effect of ["ask", "deny"]) {
     assertEquals(addPermission(source, effect, pattern).warnings, [
       'Earlier allow rule: "*"',

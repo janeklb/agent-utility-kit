@@ -1,14 +1,5 @@
-import {
-  applyEdits,
-  getNodeValue,
-  modify,
-  type ParseError,
-  parseTree,
-} from "jsonc-parser";
-import {
-  globalConfigPath,
-  openConfig,
-} from "../packages/opencode-config/file.ts";
+import { applyEdits, getNodeValue, modify, type ParseError, parseTree } from "jsonc-parser";
+import { globalConfigPath, openConfig } from "../packages/opencode-config/file.ts";
 import { appendArrayEntry } from "../packages/opencode-config/jsonc.ts";
 
 export function addInstructions(source: string, path: string, home: string) {
@@ -17,25 +8,19 @@ export function addInstructions(source: string, path: string, home: string) {
   if (errors.length || root?.type !== "object") {
     throw new Error("Expected a valid JSONC configuration object.");
   }
-  const properties = root.children!.filter((property) =>
-    property.children![0].value === "instructions"
-  );
+  const properties = root.children!.filter((property) => property.children![0].value === "instructions");
   if (
     properties.length > 1 ||
     (properties.length === 1 && properties[0].children![1].type !== "array")
   ) {
     throw new Error("Expected at most one top-level instructions array.");
   }
-  const entries: unknown[] = properties.length
-    ? getNodeValue(properties[0].children![1])
-    : [];
+  const entries: unknown[] = properties.length ? getNodeValue(properties[0].children![1]) : [];
   if (!entries.every((entry) => typeof entry === "string")) {
     throw new Error("Expected instructions to contain only strings.");
   }
   if (
-    entries.some((entry) =>
-      (entry as string).replace(/^~\//, `${home}/`) === path
-    )
+    entries.some((entry) => (entry as string).replace(/^~\//, `${home}/`) === path)
   ) return source;
 
   const checked = (text: string) => {

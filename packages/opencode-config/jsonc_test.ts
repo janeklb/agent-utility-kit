@@ -1,10 +1,5 @@
 import { assertEquals } from "@std/assert";
-import {
-  findNodeAtLocation,
-  parse,
-  type ParseError,
-  parseTree,
-} from "jsonc-parser";
+import { findNodeAtLocation, parse, type ParseError, parseTree } from "jsonc-parser";
 import { appendArrayEntry } from "./jsonc.ts";
 
 Deno.test("array insertion supports strings and objects without changing surrounding text", () => {

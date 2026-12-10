@@ -1,10 +1,4 @@
-import {
-  assert,
-  assertEquals,
-  assertMatch,
-  assertNotEquals,
-  assertRejects,
-} from "@std/assert";
+import { assert, assertEquals, assertMatch, assertNotEquals, assertRejects } from "@std/assert";
 import { dirname, join } from "node:path";
 import { withInstaller } from "../../installer/test_helpers.ts";
 
@@ -59,9 +53,7 @@ Deno.test("installed run-secure-js", async (t) => {
               BASH_ENV: startup,
               ENV: startup,
               CDPATH: "/nonexistent",
-              ...(options.sessionID === undefined
-                ? {}
-                : { OPENCODE_SESSION_ID: options.sessionID }),
+              ...(options.sessionID === undefined ? {} : { OPENCODE_SESSION_ID: options.sessionID }),
             },
             stdin: "piped",
             stdout: "piped",
