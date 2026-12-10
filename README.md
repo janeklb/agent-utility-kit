@@ -34,16 +34,29 @@ customizations with home descendants plus exactly the supplied roots. Without
 flags, an existing policy is preserved unchanged; a new policy allows home
 descendants and this checkout.
 
+To configure the base directory for relative `idea-backend` project paths:
+
+```sh
+mise exec -- deno task install --idea-backend-project-root "$HOME/code"
+```
+
+Without this option, the installer keeps an existing project root. On a fresh
+install with no root configured, use absolute project paths.
+
 ### Installed files
 
-- `~/.local/bin/`: `oc-perms`, `safe-find`, and `run-secure-js` launchers bound
-  to the selected Deno executable. Each contains a toolkit managed-launcher
-  marker.
+- `~/.local/bin/`: `oc-perms`, `safe-find`, `run-secure-js`, and `idea-backend`
+  launchers. Each contains a toolkit managed-launcher marker.
 - `~/.local/share/agent-utility-kit/`: installed source files and cached
   dependencies. Includes a managed copy of [`instructions.md`](instructions.md)
   and an `installation.json` identifying the toolkit.
+- `~/.local/share/agent-utility-kit-state/idea-backends/`: per-project IntelliJ
+  state and saved MCP ports. Created on first launch and left in place on
+  reinstall.
 - `~/.config/agent-utility-kit/run-secure-js.sh`: local runner policy, preserved
   on reinstall unless root flags explicitly request a replacement.
+- `~/.config/agent-utility-kit/idea-backend.sh`: local project root policy,
+  preserved on reinstall unless a new project root is supplied.
 - `~/.agents/skills/run-secure-js/`: a standalone copy of the runner's agent
   skill, refreshed on reinstall without depending on this checkout.
 
@@ -60,8 +73,9 @@ execution.
 
 Rerun `mise exec -- deno task install` to update installed code or select a new
 runtime after changing the mise version. Keep that runtime installed; if it is
-removed, commands fail with a reinstall instruction rather than falling back to
-another Deno.
+removed, Deno-based commands fail with a reinstall instruction rather than
+falling back to another Deno. Stop running IntelliJ backends before reinstalling
+so they don't write to their state directories while the installer moves them.
 
 Installation refuses unrelated command files, installation directories, and
 existing skill paths (including symlinks) not managed by the installer. Managed
@@ -95,8 +109,8 @@ skill, launchers, or policy are only partly updated.
 
 1. Fix the cause shown in the installer error, then rerun
    `mise exec -- deno task install` from the checkout. Use the same root flags
-   again if you intended to replace the runner policy; without flags, a policy
-   already on disk is kept.
+   again if you intended to replace a local policy; without flags, policies
+   already on disk are kept.
 2. If the [installed source directory](#installed-files) is missing and a
    known-good sibling with a `.previous-<id>` suffix remains, you can rename it
    back to the original name before retrying. This only restores the source tree
@@ -113,8 +127,8 @@ printed guidance to register the instructions manually.
 
 Use the [installed files list](#installed-files) to locate and remove the
 toolkit's launchers, source directory, and managed skill copy. Leave shared
-parent directories and unrelated files in place. Keep the local runner policy if
-you want to reuse it on reinstall, or remove it to discard those settings.
+parent directories and unrelated files in place. Keep the local policies if you
+want to reuse them on reinstall.
 
 If you registered the toolkit's instructions in OpenCode, remove just the entry
 for the installed copy of `instructions.md` from the global config's
@@ -153,3 +167,5 @@ validation stay with each caller.
 - [run-secure-js](packages/run-secure-js/README.md): restricted JavaScript and
   TypeScript runner with retained, session-shared scratch in OpenCode and
   per-invocation scratch for standalone use.
+- [idea-backend](packages/idea-backend/README.md): start an IntelliJ IDEA
+  backend with per-project MCP settings.

@@ -13,13 +13,14 @@ import {
 import {
   commands,
   launcherMarker,
+  renderIdeaBackendPolicy,
   renderLauncher,
   renderPolicy,
 } from "./scripts.ts";
 
 const source = fileURLToPath(new URL("../", import.meta.url));
 const usage =
-  "Usage: deno task install [--allow-run-secure-js-root PATH ...]\nRoot flags replace the run-secure-js policy with home descendants plus those roots. Without flags, existing policy is preserved.";
+  "Usage: deno task install [--allow-run-secure-js-root PATH ...] [--idea-backend-project-root PATH]\nRoot flags replace their respective policy. Without flags, existing policies are preserved.";
 
 async function install(args: string[]) {
   if (args.includes("--help")) {
@@ -28,13 +29,26 @@ async function install(args: string[]) {
   }
   assert(Deno.build.os === "darwin", "agent-utility-kit requires macOS.");
   const roots: string[] = [];
+  let projectRoot: string | undefined;
   for (let i = 0; i < args.length; i++) {
-    assert(
-      args[i] === "--allow-run-secure-js-root" && args[i + 1] &&
-        !args[i + 1].startsWith("--"),
-      usage,
-    );
-    roots.push(await Deno.realPath(resolve(args[++i])));
+    const flag = args[i];
+    const path = args[++i];
+    assert(path && !path.startsWith("--"), usage);
+    switch (flag) {
+      case "--allow-run-secure-js-root":
+        roots.push(await Deno.realPath(resolve(path)));
+        break;
+      case "--idea-backend-project-root":
+        assert(projectRoot === undefined, usage);
+        projectRoot = await Deno.realPath(resolve(path));
+        assert(
+          (await Deno.stat(projectRoot)).isDirectory,
+          `idea-backend project root must be a directory: ${projectRoot}`,
+        );
+        break;
+      default:
+        throw new Error(usage);
+    }
   }
   const requestedHome = Deno.env.get("HOME");
   assert(
@@ -47,14 +61,19 @@ async function install(args: string[]) {
   const bin = join(home, ".local/bin");
   const data = join(home, ".local/share/agent-utility-kit");
   const policy = join(home, ".config/agent-utility-kit/run-secure-js.sh");
+  const ideaPolicy = join(dirname(policy), "idea-backend.sh");
   const skill = join(home, ".agents/skills/run-secure-js");
   const existingSkill = await checkSkillDestination(skill);
-  const existingPolicy = await lstatIfExists(policy);
-  if (existingPolicy) {
-    assert(
-      existingPolicy.isFile && !existingPolicy.isSymlink,
-      `Policy must be a regular file: ${policy}`,
-    );
+  const existingPolicies = new Set<string>();
+  for (const path of [policy, ideaPolicy]) {
+    const info = await lstatIfExists(path);
+    if (info) {
+      assert(
+        info.isFile && !info.isSymlink,
+        `Policy must be a regular file: ${path}`,
+      );
+      existingPolicies.add(path);
+    }
   }
   const existingData = await lstatIfExists(data);
   if (existingData) {
@@ -88,7 +107,15 @@ async function install(args: string[]) {
         `Refusing to overwrite existing command: ${path}`,
       );
     }
-    destinations.set(path, renderLauncher(name, deno, data, policy));
+    destinations.set(
+      path,
+      renderLauncher(
+        name,
+        deno,
+        data,
+        name === "idea-backend" ? ideaPolicy : policy,
+      ),
+    );
   }
   await Deno.mkdir(dirname(data), { recursive: true });
   const stage = await Deno.makeTempDir({
@@ -114,6 +141,7 @@ async function install(args: string[]) {
         "--node-modules-dir=none",
         join(stage, "packages/oc-perms/cli.ts"),
         join(stage, "packages/safe-find/cli.ts"),
+        join(stage, "packages/idea-backend/prepare.ts"),
       ],
       clearEnv: true,
       env: {
@@ -162,20 +190,27 @@ async function install(args: string[]) {
       await Deno.writeTextFile(temp, text);
       await Deno.chmod(temp, 0o755);
     }
-    if (!existingPolicy || roots.length > 0) {
-      await Deno.mkdir(dirname(policy), { recursive: true, mode: 0o700 });
+    const policyUpdates = new Map<string, string>();
+    if (!existingPolicies.has(policy) || roots.length > 0) {
       const allowed = [
         ...new Set([
           home,
           ...roots.length ? roots : [await Deno.realPath(source)],
         ]),
       ];
+      policyUpdates.set(policy, renderPolicy(home, allowed));
+    }
+    if (!existingPolicies.has(ideaPolicy) || projectRoot !== undefined) {
+      policyUpdates.set(ideaPolicy, renderIdeaBackendPolicy(projectRoot ?? ""));
+    }
+    for (const [path, content] of policyUpdates) {
+      await Deno.mkdir(dirname(path), { recursive: true, mode: 0o700 });
       const temp = await Deno.makeTempFile({
-        dir: dirname(policy),
+        dir: dirname(path),
         prefix: ".agent-utility-kit-policy-",
       });
-      pending.push({ temp, path: policy });
-      await Deno.writeTextFile(temp, renderPolicy(home, allowed));
+      pending.push({ temp, path });
+      await Deno.writeTextFile(temp, content);
       await Deno.chmod(temp, 0o600);
     }
     if (existingData) {
@@ -196,7 +231,7 @@ async function install(args: string[]) {
     console.log(
       `Installed ${
         commands.join(", ")
-      } in ${bin}\nDeno: ${deno}\nPolicy: ${policy}\nSkill: ${skill}\nInstructions: ${
+      } in ${bin}\nDeno: ${deno}\nPolicies: ${policy}, ${ideaPolicy}\nSkill: ${skill}\nInstructions: ${
         join(data, "instructions.md")
       }\nEnsure ${bin} is on PATH. Reinstall to update code or runtime paths.`,
     );
