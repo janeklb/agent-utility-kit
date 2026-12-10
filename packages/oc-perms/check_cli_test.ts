@@ -5,7 +5,7 @@ import { withInstaller } from "../../installer/test_helpers.ts";
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 Deno.test("installed oc-perms check searches whole words offline without changing files", () =>
-  withInstaller(async ({ home, bin, checkout, install }) => {
+  withInstaller(async ({ home, checkout, install, runLauncher }) => {
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
     await Deno.remove(checkout, { recursive: true });
@@ -35,23 +35,15 @@ Deno.test("installed oc-perms check searches whole words offline without changin
       Deno.readDirSync(directory),
       (entry) => entry.name,
     ).sort();
-    const launcher = join(bin, "oc-perms");
     const run = (args: string[], xdg?: string) =>
-      new Deno.Command("/bin/sh", {
-        args: [launcher, "check", ...args],
+      runLauncher("oc-perms", ["check", ...args], {
         cwd: project,
-        clearEnv: true,
         env: {
-          HOME: home,
-          PATH: "/usr/bin:/bin",
           HTTP_PROXY: "http://127.0.0.1:1",
           HTTPS_PROXY: "http://127.0.0.1:1",
           ...(xdg ? { XDG_CONFIG_HOME: xdg } : {}),
         },
-        stdin: "null",
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
+      });
     const help = await run(["--help"]);
     assertEquals(help.code, 0, text(help.stderr));
     assertMatch(text(help.stdout), /oc-perms.*check 'search term'/);

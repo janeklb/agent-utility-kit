@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
+type RunOptions = { cwd?: string; env?: Record<string, string> };
+
 type Fixture = {
   home: string;
   bin: string;
@@ -10,6 +12,7 @@ type Fixture = {
   policy: string;
   checkout: string;
   install: (args?: string[], runtime?: string) => Promise<Deno.CommandOutput>;
+  runLauncher: (name: string, args: string[], options?: RunOptions) => Promise<Deno.CommandOutput>;
 };
 
 async function copyTree(from: string, to: string) {
@@ -31,6 +34,7 @@ export async function withInstaller(test: (fixture: Fixture) => Promise<void>) {
   try {
     const home = join(scratch, "home with ' quotes");
     const checkout = join(scratch, "checkout");
+    const bin = join(home, ".local/bin");
     await Deno.mkdir(home);
     await Deno.mkdir(checkout);
     for (const file of ["deno.json", "deno.lock", "instructions.md"]) {
@@ -39,19 +43,27 @@ export async function withInstaller(test: (fixture: Fixture) => Promise<void>) {
     await copyTree(join(root, "installer"), join(checkout, "installer"));
     await copyTree(join(root, "packages"), join(checkout, "packages"));
     await copyTree(join(root, "skills"), join(checkout, "skills"));
+    const run = (args: string[], { cwd, env }: RunOptions = {}) =>
+      new Deno.Command("/bin/sh", {
+        args: ["-c", 'exec "$@"', "installer-test", ...args],
+        cwd,
+        clearEnv: true,
+        env: { HOME: home, PATH: "/usr/bin:/bin", ...env },
+        stdin: "null",
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
     await test({
       home,
-      bin: join(home, ".local/bin"),
+      bin,
       data: join(home, ".local/share/agent-utility-kit"),
       policy: join(home, ".config/agent-utility-kit/run-secure-js.sh"),
       checkout,
+      runLauncher: (name, args, options) => run([join(bin, name), ...args], options),
       install: async (args = [], runtime = Deno.execPath()) => {
         runtime = await Deno.realPath(runtime);
-        return await new Deno.Command("/bin/sh", {
-          args: [
-            "-c",
-            'exec "$@"',
-            "installer-test",
+        return await run(
+          [
             runtime,
             "run",
             "--config",
@@ -68,16 +80,8 @@ export async function withInstaller(test: (fixture: Fixture) => Promise<void>) {
             join(checkout, "installer/main.ts"),
             ...args,
           ],
-          clearEnv: true,
-          env: {
-            HOME: home,
-            PATH: "/usr/bin:/bin",
-            DENO_TLS_CA_STORE: "mozilla,system",
-          },
-          stdin: "null",
-          stdout: "piped",
-          stderr: "piped",
-        }).output();
+          { env: { DENO_TLS_CA_STORE: "mozilla,system" } },
+        );
       },
     });
   } finally {

@@ -3,26 +3,16 @@ import { join } from "node:path";
 import { withInstaller } from "../../installer/test_helpers.ts";
 
 Deno.test("installed safe-find: help, literal paths, real find, rejection and exit status", () =>
-  withInstaller(async ({ home, bin, checkout, install }) => {
+  withInstaller(async ({ home, checkout, install, runLauncher }) => {
     const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
     await Deno.remove(checkout, { recursive: true });
     const scratch = join(home, "project");
     await Deno.mkdir(scratch);
-    const launcher = join(bin, "safe-find");
     await Deno.writeTextFile(join(scratch, "file with spaces.ts"), "");
     await Deno.writeTextFile(join(scratch, "-exec"), "");
-    const run = (...args: string[]) =>
-      new Deno.Command("/bin/sh", {
-        args: [launcher, ...args],
-        cwd: scratch,
-        clearEnv: true,
-        env: { HOME: home, PATH: "/usr/bin:/bin" },
-        stdin: "null",
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
+    const run = (...args: string[]) => runLauncher("safe-find", args, { cwd: scratch });
     const help = await run("--help");
     assertEquals(help.code, 0, text(help.stderr));
     assertMatch(text(help.stdout), /Usage: safe-find/);

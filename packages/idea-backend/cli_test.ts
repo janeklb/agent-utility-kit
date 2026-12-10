@@ -5,7 +5,7 @@ import { withInstaller } from "../../installer/test_helpers.ts";
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 Deno.test("installed idea-backend resolves projects and isolates MCP instances", () =>
-  withInstaller(async ({ home, bin, data, checkout, install }) => {
+  withInstaller(async ({ home, data, checkout, install, runLauncher }) => {
     const root = join(home, "projects");
     const relative = "first/my project";
     const project = join(root, relative);
@@ -35,12 +35,7 @@ printf '%s\\n' "$@" "\${JAVA_TOOL_OPTIONS-}" "\${REMOTE_DEV_TRUST_PROJECTS-}"
     const policy = join(home, ".config/agent-utility-kit/idea-backend.sh");
     const originalPolicy = await Deno.readTextFile(policy);
     assertEquals((await Deno.stat(policy)).mode! & 0o777, 0o600);
-    const run = (...args: string[]) =>
-      new Deno.Command("/bin/sh", {
-        args: ["-c", 'exec "$@"', "test", join(bin, "idea-backend"), ...args],
-        clearEnv: true,
-        env: { HOME: home, PATH: "/usr/bin:/bin", JAVA_TOOL_OPTIONS: "-Xmx2g" },
-      }).output();
+    const run = (...args: string[]) => runLauncher("idea-backend", args, { env: { JAVA_TOOL_OPTIONS: "-Xmx2g" } });
     for (const invalid of [file, join(root, "missing")]) {
       const result = await run(invalid);
       assertEquals(result.code, 1);

@@ -6,7 +6,7 @@ import { withInstaller } from "./test_helpers.ts";
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 Deno.test("installation preserves settings, works offline and refreshes runtime", () =>
-  withInstaller(async ({ home, bin, data, policy, checkout, install }) => {
+  withInstaller(async ({ home, bin, data, policy, checkout, install, runLauncher }) => {
     const skill = join(home, ".agents/skills/run-secure-js/SKILL.md");
     const originalSkill = await Deno.readTextFile(
       join(checkout, "skills/run-secure-js/SKILL.md"),
@@ -73,23 +73,16 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
     await Deno.remove(checkout, { recursive: true });
     assertEquals(await Deno.readTextFile(skill), originalSkill);
     const run = (command: string, args: string[]) =>
-      new Deno.Command("/bin/sh", {
-        args: ["-c", 'exec "$@"', "installed-test", command, ...args],
+      runLauncher(command, args, {
         cwd: project,
-        clearEnv: true,
         // A dead proxy makes an accidental download fail; Deno is absent from PATH.
         env: {
-          HOME: home,
-          PATH: "/usr/bin:/bin",
           HTTP_PROXY: "http://127.0.0.1:1",
           HTTPS_PROXY: "http://127.0.0.1:1",
           DENO_DIR: "/nonexistent",
         },
-        stdin: "null",
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
-    const permissions = await run(join(bin, "oc-perms"), [
+      });
+    const permissions = await run("oc-perms", [
       "--yes",
       "--config",
       config,
@@ -101,19 +94,19 @@ Deno.test("installation preserves settings, works offline and refreshes runtime"
       JSON.parse(await Deno.readTextFile(config)).permissions[0].resource,
       "test *",
     );
-    const found = await run(join(bin, "safe-find"), [
+    const found = await run("safe-find", [
       ".",
       "-name",
       "config.jsonc",
     ]);
     assertEquals(found.code, 0, text(found.stderr));
     assertEquals(text(found.stdout), "./config.jsonc\n");
-    const runner = await run(join(bin, "run-secure-js"), ["unexpected"]);
+    const runner = await run("run-secure-js", ["unexpected"]);
     assertEquals(runner.code, 64, text(runner.stderr));
     assertMatch(text(runner.stderr), /Usage:/);
 
     await Deno.remove(relocated);
-    const missing = await run(join(bin, "safe-find"), ["--help"]);
+    const missing = await run("safe-find", ["--help"]);
     assertEquals(missing.code, 77);
     assertMatch(
       text(missing.stderr),
@@ -313,7 +306,7 @@ Deno.test("explicit roots replace policy while flagless reinstalls preserve it",
   }));
 
 Deno.test("installed oc-perms finds its default config using homedir", () =>
-  withInstaller(async ({ home, bin, install }) => {
+  withInstaller(async ({ home, install, runLauncher }) => {
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
     const directory = join(home, ".config/opencode");
@@ -322,15 +315,7 @@ Deno.test("installed oc-perms finds its default config using homedir", () =>
     const original = '{"permissions":[]}\n';
     await Deno.writeTextFile(config, original);
 
-    const result = await new Deno.Command("/bin/sh", {
-      args: [join(bin, "oc-perms"), "--dry-run", "allow", "test *"],
-      cwd: home,
-      clearEnv: true,
-      env: { HOME: home, PATH: "/usr/bin:/bin" },
-      stdin: "null",
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
+    const result = await runLauncher("oc-perms", ["--dry-run", "allow", "test *"], { cwd: home });
     assertEquals(result.code, 0, text(result.stderr));
     assertMatch(text(result.stdout), /\+.*"effect": "allow"/);
     assertEquals(await Deno.readTextFile(config), original);

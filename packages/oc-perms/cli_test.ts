@@ -9,7 +9,7 @@ const pattern = "gh run view *";
 const original = '{\n  "permissions": [], // keep\n}\n';
 
 Deno.test("installed oc-perms handles a fresh installer config and JSON-only configs", () =>
-  withInstaller(async ({ home, bin, data, install }) => {
+  withInstaller(async ({ home, data, install, runLauncher }) => {
     const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
@@ -21,14 +21,7 @@ Deno.test("installed oc-perms handles a fresh installer config and JSON-only con
     await registerInstructions(home, configHome, instructions, () => true);
 
     const run = async (...args: string[]) => {
-      const result = await new Deno.Command("/bin/sh", {
-        args: [join(bin, "oc-perms"), ...args],
-        clearEnv: true,
-        env: { HOME: home, PATH: "/usr/bin:/bin" },
-        stdin: "null",
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
+      const result = await runLauncher("oc-perms", args);
       assertEquals(result.code, 0, text(result.stderr));
       return text(result.stdout);
     };
@@ -67,7 +60,7 @@ Deno.test("installed oc-perms handles a fresh installer config and JSON-only con
   }));
 
 Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", () =>
-  withInstaller(async ({ home, bin, checkout, install }) => {
+  withInstaller(async ({ home, bin, checkout, install, runLauncher }) => {
     const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
     const installed = await install();
     assertEquals(installed.code, 0, text(installed.stderr));
@@ -80,19 +73,10 @@ Deno.test("installed oc-perms: help, default config, diff, dry-run and apply", (
     await writeFile(config, original);
     const launcher = join(bin, "oc-perms");
     const run = (...args: string[]) =>
-      new Deno.Command("/bin/sh", {
-        args: [launcher, ...args],
+      runLauncher("oc-perms", args, {
         cwd: scratch,
-        clearEnv: true,
-        env: {
-          HOME: home,
-          PATH: "/usr/bin:/bin",
-          XDG_CONFIG_HOME: scratch,
-        },
-        stdin: "null",
-        stdout: "piped",
-        stderr: "piped",
-      }).output();
+        env: { XDG_CONFIG_HOME: scratch },
+      });
     const help = await run("--help");
     assertEquals(help.code, 0, text(help.stderr));
     assertMatch(text(help.stdout), /Usage: oc-perms/);
